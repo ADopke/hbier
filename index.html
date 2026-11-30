@@ -2349,6 +2349,27 @@ table.fp-data td .fp-audit-badge{display:block;font-size:9px;margin:1px 0 0;padd
     <!-- ---------- ABA LIMPEZA ---------- -->
     <div id="painelLimpeza" hidden>
 
+      <!-- v3.21.0 — limpezas do dia -->
+      <section id="limpHojeSec">
+        <div class="sec-head" style="flex-wrap:wrap;gap:8px">
+          <span class="sec-title">🧹 Limpezas de hoje</span>
+          <span id="limpHojeData" class="sec-sub"></span>
+          <span style="margin-left:auto;display:inline-flex;gap:4px">
+            <button class="btn mini" id="btnLimpMinhas" data-limp-modo="minhas">👤 Minhas</button>
+            <button class="btn mini secundario" id="btnLimpTodas" data-limp-modo="todas">👥 Todas</button>
+            <button class="btn mini secundario" id="btnLimpAgenda" hidden>📅 Agenda</button>
+          </span>
+        </div>
+        <div id="limpHojeConteudo" style="padding:0 14px 14px"><div class="vazio">Carregando…</div></div>
+      </section>
+      <section id="limpAgendaSec" hidden>
+        <div class="sec-head" style="flex-wrap:wrap;gap:8px">
+          <span class="sec-title">📅 Agenda e instruções de limpeza</span>
+          <button class="btn mini secundario" id="btnLimpAgendaFechar" style="margin-left:auto">✕ Fechar</button>
+        </div>
+        <div id="limpAgendaConteudo" style="padding:0 14px 14px"></div>
+      </section>
+
       <!-- cabeçalho com seletor de setor -->
       <section>
         <div class="sec-head">
@@ -4054,7 +4075,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.20.2";
+var VERSAO = "3.21.0";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -10970,6 +10991,7 @@ function renderLimpSetores(){
 }
 
 async function carregarLimpeza(){
+  try{ carregarLimpezaHoje(); }catch(e){}
   // Garantir que o grid existe antes de renderizar
   var grid = $("limpSetorGrid");
   if (!grid){ return; }
@@ -15796,6 +15818,11 @@ async function carregarPainelGestor(){
     tanques.filter(function(t){ return t.estagio === "critico"; }).forEach(function(t){ alertas.push("🚨 <b>"+esc(t.nome)+"</b> "+esc(t.estagioLabel||"atenção")+" — "+(t.diasTanque||0)+" dias no tanque"); });
     if (pend.length) alertas.push("📋 "+pend.length+" brassagem/envase de dias anteriores sem resultado lançado");
     try{
+      var ls = await api("/api/limpeza?semana=1");
+      if (mesAtual && ls.atrasadas && ls.atrasadas.length) alertas.push("🧹 "+ls.atrasadas.length+" limpeza(s) atrasada(s) — "+ls.atrasadas.slice(0,4).map(function(t){ return esc(t.setorNome)+": "+esc(t.nome); }).join("; ")+(ls.atrasadas.length>4?"…":""));
+      if (mesAtual && ls.previstas) alertas.push("🧹 Limpezas da semana: "+ls.feitas+" de "+ls.previstas+" feitas ("+Math.round(ls.feitas/ls.previstas*100)+"%)");
+    }catch(e){}
+    try{
       var fr = await _fermCarregar(true);
       (fr.lotes||[]).forEach(function(l){ (l.acidoJust||[]).forEach(function(j){
         if (Date.now() - new Date(j.em) < 7*86400000) alertas.push("🟠 <b>"+esc(l.lote)+"</b> batelada "+j.bat+": Lauter liberado com pH "+(j.ph!=null?String(j.ph).replace(".", ","):"?")+" por @"+esc(j.por)+" — "+esc(j.motivo));
@@ -15905,8 +15932,17 @@ async function waTextoDia(iso){
   var res = await Promise.all([_waItensSemana(segISO), api("/api/tanques").catch(function(){ return {tanques:[]}; })]);
   var itens = res[0].filter(function(it){ return it._data === iso; });
   var al = _waAlertasTanques(res[1].tanques);
+  var limpTxt = "";
+  try{
+    var lr = await api("/api/limpeza?hoje=1&data="+iso);
+    var lt = (lr.tarefas||[]).filter(function(t){ return t.status === "hoje" || t.status === "atrasada"; });
+    if (lt.length){
+      var porR = {}; lt.forEach(function(t){ (porR[t.responsavel] = porR[t.responsavel] || []).push((t.status === "atrasada" ? "⚠️ " : "")+t.setorNome+": "+t.nome); });
+      limpTxt = "🧹 Limpezas\n"+Object.keys(porR).map(function(n){ return "• "+n+": "+porR[n].join("; "); }).join("\n")+"\n\n";
+    }
+  }catch(e){}
   return "🍺 HBier — Programação de "+DIAS_WA[d.getDay()].toLowerCase()+" "+_waDataCurta(iso)+"\n\n"+_waBlocoDia(itens, Lb)+
-    (al.length ? "⏱ Atenção\n"+al.join("\n")+"\n\n" : "")+"Bom trabalho! 👊";
+    (al.length ? "⏱ Atenção\n"+al.join("\n")+"\n\n" : "")+limpTxt+"Bom trabalho! 👊";
 }
 async function waTextoSemana(iso){
   var cfg = await _carregarCfgPlan(), Lb = +cfg.litrosBatelada || 1450;
@@ -16055,6 +16091,135 @@ function _barrasBateladas(bc){
         "<b style='width:18px;flex-shrink:0'>B"+b.n+"</b><div style='display:flex;gap:2px;flex:1;min-width:50px'>"+segs+"</div>"+
         "<span style='width:68px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>"+txt+"</span></div>";
     }).join("")+"</div>";
+}
+
+
+/* ==================================================================
+   🧹 Limpezas de hoje (v3.21.0): o que é de cada um hoje, atrasadas e próximas,
+   com "como limpar" e "✅ Feito" em um toque
+   ================================================================== */
+var _limpModo = null, _limpTarefas = [];
+var DIAS_LIMP = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"], DIAS_LIMP_L = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+var MESES_LIMP = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+function _limpQuando(t){
+  if (t.freq === "a_cada_uso") return "a cada uso"+(t.quando ? " · "+t.quando : "");
+  if (t.freq === "diaria") return "todo dia";
+  var d = DIAS_LIMP_L[t.dia||1];
+  if (t.freq === "semanal") return "toda "+d;
+  if (t.freq === "quinzenal") return d+" · semanas "+((t.semana||1)%2 ? "1 e 3" : "2 e 4")+" do mês";
+  if (t.freq === "mensal") return (t.semana||1)+"ª "+d+" do mês";
+  if (t.freq === "anual") return (t.semana||1)+"ª "+d+" de "+MESES_LIMP[(t.mes||1)-1];
+  return t.freq;
+}
+function _limpEhMinha(t){
+  var eu = _normTxt((sessao && (sessao.nome||"")) + " " + (sessao && sessao.login || ""));
+  var r = _normTxt(t.responsavel);
+  return r && eu && (eu.indexOf(r) >= 0 || r.split(" ").some(function(p){ return p.length > 2 && eu.indexOf(p) >= 0; }));
+}
+async function carregarLimpezaHoje(){
+  var box = $("limpHojeConteudo"); if (!box || typeof sessao === "undefined" || !sessao) return;
+  var gestor = ["admin","gestor"].includes(sessao.papel);
+  $("btnLimpAgenda").hidden = !gestor;
+  if (!_limpModo) _limpModo = gestor ? "todas" : "minhas";
+  $("btnLimpMinhas").className = "btn mini"+(_limpModo === "minhas" ? "" : " secundario");
+  $("btnLimpTodas").className = "btn mini"+(_limpModo === "todas" ? "" : " secundario");
+  try{
+    var rs = await Promise.all([api("/api/limpeza?hoje=1"), gestor ? api("/api/limpeza?semana=1").catch(function(){ return null; }) : Promise.resolve(null)]);
+    var r = rs[0], sem = rs[1];
+    _limpTarefas = r.tarefas || [];
+    $("limpHojeData").textContent = _dsData(r.hoje)+" ("+DIAS_LIMP_L[new Date(r.hoje+"T12:00:00").getDay()]+")";
+    var lista = _limpModo === "minhas" ? _limpTarefas.filter(_limpEhMinha) : _limpTarefas;
+    var grupo = function(st){ return lista.filter(function(t){ return t.status === st; }); };
+    var atr = grupo("atrasada").sort(function(a,b){ return b.diasAtraso - a.diasAtraso; }), hoje = grupo("hoje"), feitas = grupo("feita"), prox = grupo("proxima").sort(function(a,b){ return a.proxima.localeCompare(b.proxima); });
+    var card = function(t){
+      var cor = t.status === "atrasada" ? "#DC2626" : t.status === "hoje" ? "#D97706" : t.status === "feita" ? "#16A34A" : "#9CA3AF";
+      var k = t.setor+"|"+t.item;
+      return "<div style='border:1px solid var(--linha,#ddd);border-left:5px solid "+cor+";border-radius:8px;padding:8px 10px;margin-bottom:6px;background:var(--card,#fff)'>"+
+        "<div style='display:flex;gap:8px;align-items:flex-start'>"+
+          "<div style='flex:1;min-width:0'>"+
+            "<div style='font-size:.7rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em'>"+esc(t.setorNome)+(_limpModo === "todas" ? " · "+esc(t.responsavel) : "")+"</div>"+
+            "<div style='font-weight:800;font-size:.95rem'>"+esc(t.nome)+"</div>"+
+            "<div style='font-size:.74rem;color:var(--muted)'>"+esc(_limpQuando(t))+
+              (t.status === "atrasada" ? " · <b style='color:#DC2626'>atrasada "+t.diasAtraso+" dia"+(t.diasAtraso>1?"s":"")+" (era "+_dsData(t.devido).slice(0,5)+")</b>" : "")+
+              (t.status === "proxima" ? " · <b>"+DIAS_LIMP[new Date(t.proxima+"T12:00:00").getDay()]+" "+_dsData(t.proxima).slice(0,5)+"</b>" : "")+
+              (t.status === "feita" && t.ultimo ? " · ✅ feita por "+esc(t.ultimo.por||"")+" às "+new Date(t.ultimo.em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : "")+
+              (t.status !== "feita" && t.ultimo ? " · última: "+_dsData(t.ultimo.em).slice(0,5) : "")+"</div>"+
+          "</div>"+
+          (t.status === "feita" ? "" : "<button type='button' class='btn' data-limp-feito='"+esc(k)+"' style='flex-shrink:0;background:#16A34A;border-color:#16A34A;padding:8px 14px;font-weight:800'>✅ Feito</button>")+
+        "</div>"+
+        "<details style='margin-top:4px'><summary style='cursor:pointer;font-size:.76rem;font-weight:700;color:#1D4ED8'>🧽 Como limpar</summary>"+
+          "<div style='font-size:.8rem;line-height:1.45;margin-top:4px;white-space:pre-wrap'>"+esc(t.instrucao)+"</div></details>"+
+      "</div>";
+    };
+    var bloco = function(tit, arr, vazio){ return "<div style='font-weight:800;margin:10px 0 6px'>"+tit+" <span style='color:var(--muted);font-weight:600'>("+arr.length+")</span></div>"+(arr.length ? arr.map(card).join("") : "<div style='font-size:.8rem;color:var(--muted)'>"+vazio+"</div>"); };
+    var resumoSem = "";
+    if (sem && sem.previstas){
+      var pct = Math.round(sem.feitas/sem.previstas*100);
+      resumoSem = "<div style='background:var(--card,#fff);border:1px solid var(--linha,#ddd);border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:.8rem'>"+
+        "<b>Semana:</b> "+sem.feitas+" de "+sem.previstas+" limpezas programadas feitas (<b style='color:"+(pct>=90?"#16A34A":pct>=70?"#D97706":"#DC2626")+"'>"+pct+"%</b>) · "+
+        Object.keys(sem.porResp).map(function(n){ var p = sem.porResp[n]; return esc(n)+" "+p.feitas+"/"+p.previstas; }).join(" · ")+"</div>";
+    }
+    box.innerHTML = resumoSem +
+      (_limpModo === "minhas" && !lista.length ? "<div style='font-size:.85rem;color:var(--muted)'>Nada atribuído a você hoje. Se você é responsável por algum setor, confira o nome em ⚙ Responsáveis.</div>" : "")+
+      bloco("🔴 Atrasadas", atr, "Nenhuma atrasada. 👏")+
+      bloco("🟡 Hoje", hoje, "Nada para hoje.")+
+      (feitas.length ? bloco("✅ Feitas hoje", feitas, "") : "")+
+      "<details style='margin-top:8px'><summary style='cursor:pointer;font-weight:800'>⚪ Próximos dias ("+prox.length+")</summary>"+prox.map(card).join("")+"</details>";
+  }catch(e){ box.innerHTML = "<div style='color:#B91C1C'>"+esc(e.message)+"</div>"; }
+}
+document.addEventListener("click", async function(ev){
+  var t = ev.target; if (!t || !t.closest) return;
+  var m = t.closest("[data-limp-modo]");
+  if (m){ _limpModo = m.dataset.limpModo; carregarLimpezaHoje(); return; }
+  var f = t.closest("[data-limp-feito]");
+  if (f){
+    var p = f.dataset.limpFeito.split("|"), tf = _limpTarefas.find(function(x){ return x.setor === p[0] && x.item === p[1]; });
+    var obs = "";
+    if (tf && tf.status === "atrasada") obs = (prompt("Feito agora. Alguma observação? (opcional)") || "").trim();
+    f.disabled = true; f.textContent = "…";
+    try{
+      await api("/api/limpeza",{method:"POST",body:{acao:"registrar", setor:p[0], item:p[1], periodicidade: tf ? tf.freq : "eventual", obs: obs}});
+      toast("✅ "+(tf ? tf.nome+" — "+tf.setorNome : "Limpeza")+" registrada.","ok");
+      carregarLimpezaHoje();
+      try{ if (typeof carregarLimpeza === "function") { _limpResumo = null; } }catch(e){}
+    }catch(e){ f.disabled = false; f.textContent = "✅ Feito"; toast(e.message,"erro"); }
+    return;
+  }
+  if (t.id === "btnLimpAgenda"){ $("limpAgendaSec").hidden = false; carregarLimpAgenda(); $("limpAgendaSec").scrollIntoView({behavior:"smooth"}); }
+  if (t.id === "btnLimpAgendaFechar"){ $("limpAgendaSec").hidden = true; }
+  if (t.id === "btnLimpAgendaSalvar"){
+    var agenda = {};
+    document.querySelectorAll("#limpAgendaConteudo tr[data-ag]").forEach(function(tr){
+      var k = tr.dataset.ag.split("|"), g = function(c){ var e = tr.querySelector("[data-c="+c+"]"); return e ? e.value : undefined; };
+      (agenda[k[0]] = agenda[k[0]] || {})[k[1]] = { dia: g("dia"), semana: g("semana"), mes: g("mes"), instrucao: g("instrucao") };
+    });
+    try{ await api("/api/limpeza",{method:"POST",body:{acao:"salvarAgenda", agenda: agenda}}); toast("💾 Agenda salva.","ok"); carregarLimpezaHoje(); }
+    catch(e){ toast(e.message,"erro"); }
+  }
+});
+async function carregarLimpAgenda(){
+  var box = $("limpAgendaConteudo"); box.innerHTML = "<div class='vazio'>Carregando…</div>";
+  try{
+    var r = await api("/api/limpeza?agenda=1");
+    var FREQ = { diaria:"diária", semanal:"semanal", quinzenal:"quinzenal", mensal:"mensal", anual:"anual", a_cada_uso:"a cada uso", eventual:"eventual" };
+    var selDia = function(v){ return "<select data-c='dia' style='min-width:62px'>"+[1,2,3,4,5,6].map(function(d){ return "<option value='"+d+"'"+(+v===d?" selected":"")+">"+DIAS_LIMP[d]+"</option>"; }).join("")+"</select>"; };
+    var selSem = function(v, f){ var ops = f === "quinzenal" ? [[1,"1ª e 3ª"],[2,"2ª e 4ª"]] : [[1,"1ª"],[2,"2ª"],[3,"3ª"],[4,"4ª"]]; var vv = f === "quinzenal" ? (((+v||1)%2) ? 1 : 2) : (+v||1);
+      return "<select data-c='semana' style='min-width:70px'>"+ops.map(function(o){ return "<option value='"+o[0]+"'"+(vv===o[0]?" selected":"")+">"+o[1]+"</option>"; }).join("")+"</select>"; };
+    var selMes = function(v){ return "<select data-c='mes'>"+MESES_LIMP.map(function(m,i){ return "<option value='"+(i+1)+"'"+(+v===i+1?" selected":"")+">"+m+"</option>"; }).join("")+"</select>"; };
+    box.innerHTML = "<div style='font-size:.76rem;color:var(--muted);margin:4px 0 8px'>Defina o dia de cada limpeza. Semanal: dia da semana · Quinzenal: dia + semanas do mês · Mensal: qual semana do mês · Anual: semana + mês. \"A cada uso\" é puxado da Programação. A frequência continua em ⚙ Responsáveis › Frequências.</div>"+
+      Object.keys(r.agenda).map(function(setor){
+        return "<details style='margin-bottom:6px'><summary style='cursor:pointer;font-weight:800'>"+esc(r.setores[setor].nome)+" <span style='font-weight:600;color:var(--muted)'>· "+esc(r.setores[setor].responsavel)+"</span></summary>"+
+          "<div style='overflow-x:auto'><table class='pg-tab'><thead><tr><th>Item</th><th>Frequência</th><th>Quando</th><th>Como limpar</th></tr></thead><tbody>"+
+          r.agenda[setor].map(function(it){
+            var f = it.freq, quando = f === "a_cada_uso" ? "<small>"+esc(it.gatilho || "sem gatilho — registrar quando usar")+"</small>" : f === "eventual" ? "<small>—</small>" : f === "diaria" ? "<small>seg a sáb</small>" :
+              selDia(it.dia)+(f === "semanal" ? "" : " "+selSem(it.semana, f))+(f === "anual" ? " "+selMes(it.mes) : "");
+            return "<tr data-ag='"+esc(setor+"|"+it.id)+"'><td><b>"+esc(it.nome)+"</b></td><td>"+esc(FREQ[f]||f)+"</td><td style='white-space:nowrap'>"+quando+
+              (f === "a_cada_uso" || f === "eventual" || f === "diaria" ? "<input type='hidden' data-c='dia' value='"+(it.dia||1)+"'><input type='hidden' data-c='semana' value='"+(it.semana||1)+"'><input type='hidden' data-c='mes' value='"+(it.mes||1)+"'>" : (f === "semanal" ? "<input type='hidden' data-c='semana' value='"+(it.semana||1)+"'>" : "")+(f !== "anual" ? "<input type='hidden' data-c='mes' value='"+(it.mes||1)+"'>" : ""))+
+              "</td><td><textarea data-c='instrucao' rows='2' style='width:100%;min-width:220px;font-size:.76rem'>"+esc(it.instrucao)+"</textarea></td></tr>";
+          }).join("")+"</tbody></table></div></details>";
+      }).join("")+
+      "<button class='btn' id='btnLimpAgendaSalvar' style='margin-top:8px'>💾 Salvar agenda e instruções</button>";
+  }catch(e){ box.innerHTML = "<div style='color:#B91C1C'>"+esc(e.message)+"</div>"; }
 }
 
 /* ==================================================================
@@ -16314,7 +16479,7 @@ var _purgaTimer = null, _purgaInfo = null;
 async function _purgaChecar(){
   if (typeof sessao === "undefined" || !sessao) return;
   try{ _purgaInfo = await api("/api/avisos?purga=1"); }catch(e){ return; }
-  var r = _purgaInfo;
+  var r = _purgaInfo; if (!r || !r.cfg) return;
   var pendente = r.cfg.ativo && r.temBrassagem && !r.registro && r.agora >= r.cfg.hora;
   if (sessao.papel === "colaborador"){
     if (pendente) _purgaMostrar(); else _purgaFechar();

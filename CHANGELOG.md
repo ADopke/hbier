@@ -44,6 +44,32 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.21.0 — 30/11/2026
+
+**🧹 Limpeza: o que limpar e quando**
+
+- Aba Limpeza abre em "🧹 Limpezas de hoje": 🔴 atrasadas (com quantos dias e
+  de quando era), 🟡 hoje, ✅ feitas hoje e ⚪ próximos dias. "👤 Minhas" (padrão
+  do operador — pelo setor de que ele é responsável) ou "👥 Todas" (padrão do
+  gestor, mostra o responsável). Cada item: "✅ Feito" em um toque e
+  "🧽 Como limpar" com o passo a passo
+- Dia fixo: semanal = dia da semana; quinzenal = dia + semanas 1 e 3 ou 2 e 4;
+  mensal = qual semana do mês; anual = semana + mês. Agenda inicial distribuída
+  automaticamente (seg a sex) para não acumular; gestor ajusta em "📅 Agenda"
+- "A cada uso" ligado à Programação: moagem/brassagem (sala de malte e
+  brassagem), envase (envase, enfardamento, sleeve), barril (sala de barris),
+  tanque zerado (adega: tanques e saca-amostra)
+- Instruções de "como limpar" escritas para todos os itens (rascunho por tipo:
+  piso, parede, ralo, grade, pia/bancada, máquina, bicos, CIP de tanque etc.),
+  editáveis na Agenda
+- Gestor: % da semana (geral e por pessoa) no topo; alertas no Painel
+  (atrasadas e cumprimento da semana); mensagem do dia no WhatsApp inclui as
+  limpezas por responsável
+- Atrasos só contam a partir de 30/11/2026
+- Servidor: `GET /api/limpeza?hoje=1`, `?agenda=1`, `?semana=1`, `POST {acao:"salvarAgenda"}`
+
+---
+
 ## 3.20.2 — 30/11/2026
 
 - Barras das bateladas: quando a ficha foi salva por um aparelho com versão antiga (sem a etapa gravada),
