@@ -4054,7 +4054,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.20.0";
+var VERSAO = "3.20.1";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -12358,6 +12358,7 @@ async function carregarTanques(){
                     (tq.brassEmCurso.bateladas > tq.brassEmCurso.lancadas ? "<br>"+(tq.brassEmCurso.bateladas - tq.brassEmCurso.lancadas)+" em andamento" : "")+"</div>" : "")+
                 "</div>"+
               "</div>"+
+              (enchendo ? _barrasBateladas(tq.brassEmCurso) : "")+
               badgeSaldo+
             "</div>";
           })()+
@@ -16020,6 +16021,42 @@ function _waConferirInicio(){
 
 
 
+
+/* ── v3.20.1 — etapa da batelada: 1 Mostura · 2 Lauter · 3 Fervura · 4 Whirlpool · 5 Resfriamento ── */
+var BAT_ETAPAS = [
+  { n: 1, nome: "Mostura",      ic: "🌡️", campo: "Hora arriada do malte" },
+  { n: 2, nome: "Lauter",       ic: "🔽", campo: "Início transf. mosto" },
+  { n: 3, nome: "Fervura",      ic: "🔥", campo: "Início da fervura" },
+  { n: 4, nome: "Whirlpool",    ic: "🌀", campo: "Acion. whirlpool" },
+  { n: 5, nome: "Resfriamento", ic: "❄️", campo: "Início resfriamento" }
+];
+function fp_batEstagio(card){
+  var et = 0;
+  card.querySelectorAll(".fp-field").forEach(function(f){
+    var lb = f.querySelector("label"), inp = f.querySelector("input");
+    if (!lb || !inp || !inp.value) return;
+    var t = (lb.textContent||"").trim();
+    BAT_ETAPAS.forEach(function(e){ if (t.indexOf(e.campo) === 0 && e.n > et) et = e.n; });
+  });
+  return et;
+}
+function _barrasBateladas(bc){
+  if (!bc || !bc.etapas || !bc.etapas.length) return "";
+  return "<div style='margin-top:6px;display:flex;flex-direction:column;gap:3px'>"+
+    bc.etapas.map(function(b){
+      var pronta = b.litros > 0, et = pronta ? 5 : b.etapa;
+      var segs = BAT_ETAPAS.map(function(e){
+        var cor = pronta ? "#16A34A" : e.n < et ? "#D97706" : e.n === et ? "#F59E0B" : "#E5E7EB";
+        return "<span title='"+e.nome+"' style='flex:1;height:7px;border-radius:2px;background:"+cor+(!pronta && e.n === et ? ";outline:1.5px solid #92400E" : "")+"'></span>";
+      }).join("");
+      var atual = BAT_ETAPAS[et-1];
+      var txt = pronta ? "<span style='color:#15803D'>✓ "+fmtNum(Math.round(b.litros))+" L</span>" : atual ? atual.ic+" "+atual.nome : "<span style='color:#9CA3AF'>aguardando</span>";
+      return "<div style='display:flex;align-items:center;gap:5px;font-size:.66rem;font-weight:700;color:#78350F'>"+
+        "<b style='width:18px;flex-shrink:0'>B"+b.n+"</b><div style='display:flex;gap:2px;flex:1;min-width:50px'>"+segs+"</div>"+
+        "<span style='width:68px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>"+txt+"</span></div>";
+    }).join("")+"</div>";
+}
+
 /* ==================================================================
    ⏰ Horário no futuro (v3.19.3): campo de hora da ficha mais de 15 min à frente
    do relógio fica amarelo com "Confere?" (até 8 h à frente — acima disso entende
@@ -17357,6 +17394,7 @@ function fp_simSave(btn, opts){
           row.querySelectorAll('input').forEach(function(el){ vals.push(el.value); });
           lavLog.push(vals);
         });
+        var estagioBat = fp_batEstagio(card);   // v3.20.1: etapa atual da batelada (para a barra no card do tanque)
         var iodoEl = card.querySelector('[data-iodo-teste]');   // v3.16.1: o select não entrava em "volumes"
         var iodoTeste = iodoEl ? iodoEl.value : '';
         var acido = (function(){
@@ -17368,7 +17406,7 @@ function fp_simSave(btn, opts){
         var volResult = volResultEl && volResultEl.value ? parseFloat(volResultEl.value) : null;
         var ogEl = card.querySelector('.fp-og-real');
         var ogReal = ogEl && ogEl.value ? parseFloat(String(ogEl.value).replace(',', '.')) : null;
-        return { etapas: etapas, volumes: volVals, volKeys: volKeys, iodoTeste: iodoTeste, acido: acido, obs: obs, obsKey: obsKey, adicoes: adicoes, lavLog: lavLog, volResult: volResult, ogReal: ogReal };
+        return { etapas: etapas, volumes: volVals, volKeys: volKeys, iodoTeste: iodoTeste, acido: acido, estagio: estagioBat, obs: obs, obsKey: obsKey, adicoes: adicoes, lavLog: lavLog, volResult: volResult, ogReal: ogReal };
       });
     })(),
     sais:        coletarTabela('fp-tbl-sais'),

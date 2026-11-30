@@ -44,6 +44,17 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.20.1 — 30/11/2026
+
+- Tanque enchendo: uma barra por batelada (B1, B2…) com 5 etapas — Mostura,
+  Lauter, Fervura, Whirlpool, Resfriamento — acesas pelos horários preenchidos na
+  ficha (arriada, início transf. mosto, início fervura, acion. whirlpool, início
+  resfriamento). Verde com "✓ litros" quando o volume da batelada é lançado;
+  laranja com contorno na etapa atual; cinza o que falta
+- Ficha grava `bateladas[].estagio` a cada salvamento
+
+---
+
 ## 3.20.0 — 30/11/2026
 
 **Tanque não zerado antes da brassagem nova**
