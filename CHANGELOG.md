@@ -44,6 +44,13 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.20.2 — 30/11/2026
+
+- Barras das bateladas: quando a ficha foi salva por um aparelho com versão antiga (sem a etapa gravada),
+  o servidor deduz a etapa pelos horários preenchidos — não fica mais "aguardando" à toa
+
+---
+
 ## 3.20.1 — 30/11/2026
 
 - Tanque enchendo: uma barra por batelada (B1, B2…) com 5 etapas — Mostura,

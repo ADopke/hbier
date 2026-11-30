@@ -422,7 +422,15 @@ export default protegido(async function handler(req, res) {
           const f = fichasAtivas[brassHoje.lote]; const bats = (f && f.bateladas) || [];
           let litros = 0, lancadas = 0;
           bats.forEach((b) => { const v = Number(b && b.volResult); if (v > 0) { litros += v; lancadas++; } });
-          const etapas = bats.map((b, i) => ({ n: i + 1, etapa: Number(b && b.estagio) || 0, litros: Number(b && b.volResult) || 0 }));
+          // etapa gravada pela ficha (v3.20.1+); sem ela, deduz pelos horários na ordem dos campos
+          // (batelada 1 tem "Hora acion. caldeira" a mais no início → desloca 1)
+          const etapaDe = (b) => {
+            if (b && b.estagio != null && b.estagio !== "") return Number(b.estagio) || 0;
+            const v = (b && Array.isArray(b.volumes)) ? b.volumes : []; const off = v.length >= 38 ? 1 : 0;
+            let e = 0; [0, 8, 14, 24, 25].forEach((ix, k) => { if (String(v[ix + off] || "").trim()) e = k + 1; });
+            return e;
+          };
+          const etapas = bats.map((b, i) => ({ n: i + 1, etapa: etapaDe(b), litros: Number(b && b.volResult) || 0 }));
           return { bateladas: bats.length, lancadas, litros, etapas, previsto: Number(String(brassHoje.volume || "").replace(",", ".")) || 0 };
         })(),
         diasTanque,
