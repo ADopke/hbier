@@ -4075,7 +4075,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.21.0";
+var VERSAO = "3.21.1";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -16086,10 +16086,11 @@ function _barrasBateladas(bc){
         return "<span title='"+e.nome+"' style='flex:1;height:7px;border-radius:2px;background:"+cor+(!pronta && e.n === et ? ";outline:1.5px solid #92400E" : "")+"'></span>";
       }).join("");
       var atual = BAT_ETAPAS[et-1];
-      var txt = pronta ? "<span style='color:#15803D'>✓ "+fmtNum(Math.round(b.litros))+" L</span>" : atual ? atual.ic+" "+atual.nome : "<span style='color:#9CA3AF'>aguardando</span>";
+      var og = b.og ? String(b.og).replace(",", ".") : "";
+      var txt = pronta ? "<span style='color:#15803D'>✓ "+fmtNum(Math.round(b.litros))+" L"+(og ? " <span style='color:#1E3A8A'>· "+esc(og)+"</span>" : "")+"</span>" : atual ? atual.ic+" "+atual.nome : "<span style='color:#9CA3AF'>aguardando</span>";
       return "<div style='display:flex;align-items:center;gap:5px;font-size:.66rem;font-weight:700;color:#78350F'>"+
-        "<b style='width:18px;flex-shrink:0'>B"+b.n+"</b><div style='display:flex;gap:2px;flex:1;min-width:50px'>"+segs+"</div>"+
-        "<span style='width:68px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>"+txt+"</span></div>";
+        "<b style='width:18px;flex-shrink:0'>B"+b.n+"</b><div style='display:flex;gap:2px;flex:1;min-width:36px'>"+segs+"</div>"+
+        "<span style='min-width:68px;flex-shrink:0;white-space:nowrap'>"+txt+"</span></div>";
     }).join("")+"</div>";
 }
 

@@ -430,7 +430,9 @@ export default protegido(async function handler(req, res) {
             let e = 0; [0, 8, 14, 24, 25].forEach((ix, k) => { if (String(v[ix + off] || "").trim()) e = k + 1; });
             return e;
           };
-          const etapas = bats.map((b, i) => ({ n: i + 1, etapa: etapaDe(b), litros: Number(b && b.volResult) || 0 }));
+          // OG real (no tanque): 36º campo da batelada 1, 35º das demais
+          const ogDe = (b) => { const v = (b && Array.isArray(b.volumes)) ? b.volumes : []; const off = v.length >= 38 ? 1 : 0; return String(v[34 + off] || "").trim(); };
+          const etapas = bats.map((b, i) => ({ n: i + 1, etapa: etapaDe(b), litros: Number(b && b.volResult) || 0, og: ogDe(b) }));
           return { bateladas: bats.length, lancadas, litros, etapas, previsto: Number(String(brassHoje.volume || "").replace(",", ".")) || 0 };
         })(),
         diasTanque,

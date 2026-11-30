@@ -44,6 +44,12 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.21.1 — 30/11/2026
+
+- Barras das bateladas: OG real (no tanque) ao lado da litragem de cada batelada pronta ("✓ 1.360 L · 1.048")
+
+---
+
 ## 3.21.0 — 30/11/2026
 
 **🧹 Limpeza: o que limpar e quando**
