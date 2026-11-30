@@ -232,6 +232,13 @@ export default protegido(async function handler(req, res) {
       return Math.floor((h - d) / 86400000);
     }
 
+    // v3.20.0 — lotes já encerrados (histórico de zerados + marcados "já zerado") p/ detectar lote anterior aberto
+    const histTodos = await lerVarios(TANQUES.map((t) => CHAVE_HIST(t.id)));
+    const lotesFechadosMan = (await ler("tanques:lotesFechados")) || [];
+    const lotesEncerrados = new Set(lotesFechadosMan.map((x) => String(x.lote || "").trim().toUpperCase()));
+    (histTodos || []).forEach((h) => (h || []).forEach((x) => { if (x && x.lote) lotesEncerrados.add(String(x.lote).trim().toUpperCase()); }));
+    const hojeSP = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+
     const tanquesEstado = TANQUES.map(tq => {
       const nomeUp = tq.nome.toUpperCase();
 
@@ -256,7 +263,14 @@ export default protegido(async function handler(req, res) {
       // Override "livre/zerado" cede para brassagem real ou prevista hoje
       const overrideAtivo = manual[tq.id] && manual[tq.id].estagio;
       const overrideEhLivre = overrideAtivo && (manual[tq.id].estagio === "livre");
-      const overrideEhPronto = overrideAtivo && (manual[tq.id].estagio === "pronto");
+      // v3.20.0 — "pronto" vale só para o lote marcado: uma brassagem nova no tanque derruba o "pronto" antigo
+      const prontoBruto = overrideAtivo && (manual[tq.id].estagio === "pronto");
+      const prontoLote = prontoBruto ? String(manual[tq.id].lote || "").trim().toUpperCase() : "";
+      const prontoDia = prontoBruto && manual[tq.id].em ? new Date(new Date(manual[tq.id].em).getTime() - 3 * 3600000).toISOString().slice(0, 10) : "";
+      const outroLote = (b) => b && (!prontoLote || String(b.lote || "").trim().toUpperCase() !== prontoLote);
+      const brassHojeTmp = brassagens.filter(b => b.tanque === nomeUp && b.previstahoje)[0] || null;
+      const brassNovaPosPronto = (outroLote(brassHojeTmp)) || (brass && prontoDia && brass.em > prontoDia && outroLote(brass));
+      const overrideEhPronto = prontoBruto && !brassNovaPosPronto;
       const overrideEhZerado = overrideEhLivre && !!(manual[tq.id].zerado);
       // Brassagem realizada DEPOIS do zerado (mesmo dia ou posterior, horário de Brasília):
       // só ela desfaz o zerado. Brassagens anteriores ao zerado são o lote que foi esvaziado.
@@ -389,6 +403,20 @@ export default protegido(async function handler(req, res) {
         volExtraLog:  manual[tq.id] ? (manual[tq.id].volExtraLog || []) : [],
         og:           ref && !brassHoje ? (brass ? brass.og : "") : "",
         // v3.19.4 — brassagem de hoje: litros já transferidos pelas bateladas lançadas na ficha
+        loteAberto: (function () {
+          const atual = brassHoje || brass; if (!atual || !atual.lote) return null;
+          const L = String(atual.lote).trim().toUpperCase();
+          const prev = brassagens
+            .filter(b => b.tanque === nomeUp && !b.planejada && !b.previstahoje && b.lote && String(b.lote).trim().toUpperCase() !== L && b.em <= atual.em)
+            .sort((a, b) => b.em.localeCompare(a.em))[0];
+          if (!prev) return null;
+          const P = String(prev.lote).trim().toUpperCase();
+          if (lotesEncerrados.has(P)) return null;
+          if (overrideEhZerado && zeradoDia && zeradoDia >= prev.em) return null;
+          const dias = Math.floor((new Date(hojeSP) - new Date(prev.em.slice(0, 10))) / 86400000);
+          if (dias > 75) return null;   // antigo demais: provavelmente encerrado antes do histórico existir
+          return { lote: prev.lote, estilo: prev.estilo, volume: prev.volume, og: prev.og, em: prev.em, id: prev.id, semana: prev.semana };
+        })(),
         brassEmCurso: (function () {
           if (!brassHoje || !brassHoje.lote) return null;
           const f = fichasAtivas[brassHoje.lote]; const bats = (f && f.bateladas) || [];
@@ -584,6 +612,14 @@ export default protegido(async function handler(req, res) {
     }
 
     /* -- marcarPronto (pronto para envase) -- */
+    if (dados.acao === "loteJaFechado") {
+      if (!["admin", "gestor"].includes(sessao.papel)) return erro(res, 403, "Apenas admin ou gestor.");
+      const lote = String(dados.lote || "").trim(); if (!lote) return erro(res, 400, "lote obrigatório.");
+      const lista = (await ler("tanques:lotesFechados")) || [];
+      lista.unshift({ lote, tanqueId: dados.tanqueId || "", por: sessao.usuario || sessao.login, em: new Date().toISOString() });
+      await gravar("tanques:lotesFechados", lista.slice(0, 300));
+      return res.json({ ok: true });
+    }
     if (dados.acao === "marcarPronto") {
       if (!["admin", "gestor"].includes(sessao.papel))
         return erro(res, 403, "Apenas admin ou gestor.");
@@ -594,6 +630,7 @@ export default protegido(async function handler(req, res) {
         estagio:      "pronto",
         estagioLabel: "Pronto para envase",
         estagioIcone: "🟢",
+        lote:         String(dados.lote || ""),
         por:          sessao.usuario || sessao.login,
         em:           new Date().toISOString(),
       };
@@ -631,7 +668,10 @@ export default protegido(async function handler(req, res) {
         return erro(res, 403, "Apenas admin ou gestor.");
       const { tanqueId, snapshot, tipoFechamento } = dados;
       if (!TANQUES.find(t => t.id === tanqueId)) return erro(res, 400, "Tanque inválido.");
-      const agora = new Date().toISOString();
+      // v3.20.0 — zerado com data (lote anterior zerado com atraso): usa a data informada
+      const hojeZ = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+      const dataZ = /^\d{4}-\d{2}-\d{2}$/.test(String(dados.data || "")) && dados.data < hojeZ ? dados.data : null;
+      const agora = dataZ ? new Date(dataZ + "T20:00:00-03:00").toISOString() : new Date().toISOString();
       const por = sessao.usuario || sessao.login;
 
       // Salvar snapshot do lote encerrado no histórico do tanque

@@ -44,6 +44,25 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.20.0 — 30/11/2026
+
+**Tanque não zerado antes da brassagem nova**
+
+- "Pronto para envase" vale só para o lote em que foi marcado: entrou brassagem
+  nova no tanque, o "pronto" antigo deixa de valer e o tanque mostra a produção
+  atual (🔥 Enchendo / Fermentando)
+- Aviso vermelho no card: "HELLES 66/26T01 NÃO FOI ZERADO — X L restantes no
+  cálculo · já entrou outra produção neste tanque", com "🫙 Zerar HELLES 66" (encerra
+  o lote certo, com envases/barris/quebra dele) e "Já foi encerrado" (tira o aviso
+  quando ele já tinha sido zerado antes). Operador vê "avise o gestor"
+- Zerado com data: campo "Data do zerado" no modal; ao zerar o lote anterior vem
+  sugerido o dia do último envase
+- O botão "Tanque zerado" normal pede confirmação se houver lote anterior aberto
+- Ficha: ao abrir a 1ª batelada num tanque com lote anterior aberto, pergunta se
+  quer zerar antes (admin/gestor) ou avisa para chamar o gestor (operador)
+
+---
+
 ## 3.19.5 — 27/11/2026
 
 - Tanque enchendo: texto das bateladas mais curto e em duas linhas ("1 bat. lançada" / "1 em andamento")

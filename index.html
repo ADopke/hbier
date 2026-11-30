@@ -2821,7 +2821,9 @@ table.fp-data td .fp-audit-badge{display:block;font-size:9px;margin:1px 0 0;padd
             Como o volume do tanque fechou em relação ao cadastrado?
           </div>
           <!-- resumo volumes -->
-          <div id="modalZeradoResumo" style="background:var(--linha-bg,#f3f4f6);border-radius:8px;padding:10px 13px;margin-bottom:16px;font-size:.82rem;line-height:1.7"></div>
+          <div id="modalZeradoResumo" style="background:var(--linha-bg,#f3f4f6);border-radius:8px;padding:10px 13px;margin-bottom:12px;font-size:.82rem;line-height:1.7"></div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;margin-bottom:14px">Data do zerado
+            <input type="date" id="zeradoData" style="width:auto"><span style="font-size:.72rem;color:var(--muted)">(sugestão: dia do último envase)</span></label>
           <!-- opções -->
           <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
             <label id="labelQuebraBS" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;background:#FEF2F2;border:1.5px solid #FECACA;border-radius:9px;padding:11px 13px">
@@ -4052,7 +4054,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.19.5";
+var VERSAO = "3.20.0";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -12672,6 +12674,22 @@ async function carregarTanques(){
           "<span style='font-size:.7rem;color:var(--muted);margin-left:auto;white-space:nowrap'>"+fmtNum(tq.capacidade)+" L</span>"+
         "</div>"+
 
+        // ── v3.20.0 ALERTA LOTE ANTERIOR NÃO ZERADO ──
+        (function(){
+          var la = tq.loteAberto; if (!la) return "";
+          var podeZ = ["admin","gestor"].includes(sessao.papel);
+          var tqPrevV = Object.assign({}, tq, { lote: la.lote, volume: la.volume });
+          var rest = Math.max(0, (parseFloat(la.volume)||0) - _calcTotalEnvasado(tqPrevV));
+          return "<div style='margin-bottom:6px;background:#FEF2F2;border:2.5px solid #DC2626;border-radius:9px;padding:7px 11px'>"+
+            "<div style='display:flex;align-items:center;gap:8px'><span style='font-size:1.3rem'>⚠️</span><div>"+
+            "<div style='font-family:\"Barlow Condensed\",sans-serif;font-weight:900;color:#991B1B;letter-spacing:.03em'>"+esc(la.lote)+" NÃO FOI ZERADO</div>"+
+            "<div style='font-size:.74rem;color:#7F1D1D;font-weight:600'>"+(rest ? fmtNum(Math.round(rest))+" L restantes no cálculo · " : "")+"já entrou outra produção neste tanque."+(podeZ?"":" Avise o gestor.")+"</div></div></div>"+
+            (podeZ ? "<div style='display:flex;gap:6px;flex-wrap:wrap;margin-top:6px'>"+
+              "<button type='button' class='btn mini' data-zerar-anterior='"+esc(tq.id)+"' style='background:#DC2626;border-color:#DC2626'>🫙 Zerar "+esc(la.lote)+"</button>"+
+              "<button type='button' class='btn mini secundario' data-lote-ja-fechado='"+esc(tq.id)+"'>Já foi encerrado</button></div>" : "")+
+            "</div>";
+        })()+
+
         // ── ALERTA LEITURA ATRASADA ──
         (function(){
           if (eLivre || !_leituraAtrasada(tq)) return "";
@@ -12857,7 +12875,8 @@ async function carregarTanques(){
       btn.addEventListener("click", async function(){
         if (!confirm("Marcar "+btn.dataset.tqNome+" como pronto para envase?")) return;
         try{
-          await api("/api/tanques",{method:"POST",body:{acao:"marcarPronto",tanqueId:btn.dataset.tqPronto}});
+          var tqP = (_dadosTanques||[]).find(function(t){ return t.id === btn.dataset.tqPronto; });
+          await api("/api/tanques",{method:"POST",body:{acao:"marcarPronto",tanqueId:btn.dataset.tqPronto,lote:(tqP&&tqP.lote)||""}});
           toast(btn.dataset.tqNome+" marcado como pronto para envase! 🟢","ok");
           carregarTanques();
         }catch(e){ toast(e.message,"erro"); }
@@ -12869,6 +12888,11 @@ async function carregarTanques(){
       btn.addEventListener("click", async function(){
         var tqId = btn.dataset.tqZerado;
         var tqObj = _dadosTanques && _dadosTanques.find(function(t){ return t.id === tqId; });
+        _zeradoObjOverride = null;
+        if (tqObj && tqObj.loteAberto){
+          toast("⚠️ Este botão zeraria o lote atual ("+tqObj.lote+"). Para encerrar o "+tqObj.loteAberto.lote+", use \"🫙 Zerar "+tqObj.loteAberto.lote+"\" no aviso vermelho.","aviso");
+          if (!confirm("Atenção: o "+tqObj.loteAberto.lote+" ainda está aberto neste tanque.\n\nEste botão encerra o lote ATUAL ("+tqObj.lote+"). Continuar mesmo assim?")) return;
+        }
         _zeradoTqId = tqId;
         // Calcular volumes para o resumo
         var volCad = parseFloat(tqObj && tqObj.volume) || 0;
@@ -12885,6 +12909,7 @@ async function carregarTanques(){
           "</div>";
         $("modalZeradoResumo").innerHTML = resumoHtml;
         $("modalZeradoNome").textContent = btn.dataset.tqNome;
+        _zeradoDataPadrao(tqObj);
         // pré-selecionar a opção mais provável
         if (saldo > 0.5) {
           $("radioSomaBS").checked = true;
@@ -13024,6 +13049,47 @@ async function carregarTanques(){
 
 // ── Modal "Tanque zerado" — listeners estáticos (fora de carregarTanques) ──────
 var _zeradoTqId = null;
+var _zeradoObjOverride = null;   // v3.20.0: zerar o lote ANTERIOR (esquecido) em vez do atual
+function _zeradoDataPadrao(obj){
+  var el = $("zeradoData"); if (!el) return;
+  var hoje = _hojeISO(), ult = "";
+  if (obj && obj.lote){
+    var L = String(obj.lote).trim().toUpperCase();
+    (obj.historico||[]).forEach(function(m){ if (m.tipo === "envase" && String(m.lote||"").trim().toUpperCase() === L && m.dataISO > ult) ult = m.dataISO; });
+    var nomeUp = String(obj.nome||"").toUpperCase().replace(/[-\s]/g,"");
+    ((barrisPorTanque||{})[nomeUp]||[]).forEach(function(r){ var d = r.dataISO || ""; if (String(r.lote||"").trim().toUpperCase() === L && d > ult) ult = d; });
+  }
+  el.max = hoje;
+  el.value = _zeradoObjOverride && ult && ult < hoje ? ult.slice(0,10) : hoje;
+}
+document.addEventListener("click", async function(ev){
+  var b = ev.target && ev.target.closest && ev.target.closest("[data-zerar-anterior],[data-lote-ja-fechado]"); if (!b) return;
+  var tqId = b.dataset.zerarAnterior || b.dataset.loteJaFechado;
+  var tqObj = (_dadosTanques||[]).find(function(t){ return t.id === tqId; }); if (!tqObj || !tqObj.loteAberto) return;
+  var la = tqObj.loteAberto;
+  if (b.dataset.loteJaFechado){
+    if (!confirm("Marcar o "+la.lote+" como já encerrado (sem registrar envase/quebra agora)?\nUse isto só se ele já foi zerado antes e o aviso está errado.")) return;
+    try{ await api("/api/tanques",{method:"POST",body:{acao:"loteJaFechado", lote: la.lote, tanqueId: tqId}}); toast("Aviso removido.","ok"); carregarTanques(); }catch(e){ toast(e.message,"erro"); }
+    return;
+  }
+  abrirZeradoLoteAnterior(tqObj);
+});
+function abrirZeradoLoteAnterior(tqObj){
+  var la = tqObj.loteAberto; if (!la) return;
+  _zeradoTqId = tqObj.id;
+  _zeradoObjOverride = Object.assign({}, tqObj, { lote: la.lote, estilo: la.estilo, volume: la.volume, og: la.og, brassadoEm: la.em, brassadoSem: la.semana, brassadoId: la.id });
+  var volCad = parseFloat(la.volume) || 0, totalEnv = _calcTotalEnvasado(_zeradoObjOverride), saldo = totalEnv - volCad;
+  $("modalZeradoResumo").innerHTML =
+    "<div style='font-weight:800;margin-bottom:4px'>Lote: "+esc(la.lote)+"</div>"+
+    "<div style='display:flex;justify-content:space-between;margin-bottom:3px'><span style='color:#6B7280'>Volume cadastrado</span><b>"+fmtNum(volCad)+" L</b></div>"+
+    "<div style='display:flex;justify-content:space-between;margin-bottom:3px'><span style='color:#6B7280'>Total envasado</span><b>"+fmtNum(Math.round(totalEnv))+" L</b></div>"+
+    "<div style='display:flex;justify-content:space-between;padding-top:5px;border-top:1px solid rgba(0,0,0,.1);margin-top:3px'><span style='color:#6B7280'>Saldo</span>"+
+      "<b style='color:"+(saldo > 0.5 ? "#16A34A" : saldo < -0.5 ? "#DC2626" : "#374151")+"'>"+(saldo > 0.5 ? "+" : "")+fmtNum(Math.round(saldo))+" L</b></div>";
+  $("modalZeradoNome").textContent = tqObj.nome+" · "+la.lote;
+  if (saldo > 0.5) $("radioSomaBS").checked = true; else $("radioQuebraBS").checked = true;
+  _zeradoDataPadrao(_zeradoObjOverride);
+  $("modalZeradoConfirm").hidden = false;
+}
 function _calcTotalEnvasado(tqObj) {
   if (!tqObj) return 0;
   var nomeUpV = tqObj.nome.toUpperCase().replace(/[-\s]/g,"");
@@ -13043,12 +13109,12 @@ function _calcTotalEnvasado(tqObj) {
   var saidoBarril = barrilsLote.reduce(function(s,r){ return s+(parseFloat(r.total)||0); }, 0);
   return saidoPET + saidoBarril;
 }
-$("btnCancelarZerado").addEventListener("click", function(){ $("modalZeradoConfirm").hidden = true; });
+$("btnCancelarZerado").addEventListener("click", function(){ $("modalZeradoConfirm").hidden = true; _zeradoObjOverride = null; });
 $("btnConfirmarZerado").addEventListener("click", async function(){
   var tipo = document.querySelector("input[name='zeradoTipo']:checked");
   if (!tipo) { toast("Selecione como o tanque fechou.","aviso"); return; }
   var tipoVal = tipo.value; // "quebra" ou "soma"
-  var tqObj = _dadosTanques && _dadosTanques.find(function(t){ return t.id === _zeradoTqId; });
+  var tqObj = _zeradoObjOverride || (_dadosTanques && _dadosTanques.find(function(t){ return t.id === _zeradoTqId; }));
   // Verificar trava "Quebra Beer Sales" apenas para a opção "quebra"
   if (tipoVal === "quebra" && tqObj && tqObj.brassadoId && tqObj.brassadoSem) {
     var quebraMarcada = false;
@@ -13105,7 +13171,8 @@ $("btnConfirmarZerado").addEventListener("click", async function(){
         encasePet:               regsPetZ,
       };
     }
-    await api("/api/tanques",{method:"POST",body:{acao:"marcarZerado",tanqueId:_zeradoTqId,snapshot:snapshot,tipoFechamento:tipoVal}});
+    await api("/api/tanques",{method:"POST",body:{acao:"marcarZerado",tanqueId:_zeradoTqId,snapshot:snapshot,tipoFechamento:tipoVal,data:($("zeradoData")||{}).value||""}});
+    _zeradoObjOverride = null;
     $("modalZeradoConfirm").hidden = true;
     // Marcar check automaticamente na programação
     if (tqObj && tqObj.brassadoId && tqObj.brassadoSem) {
@@ -15255,6 +15322,20 @@ function fp_addBatelada(opts){
 
   var list=document.getElementById('fp-bat-list');
   if(!list){ console.error('fp-bat-list não encontrado'); return; }
+  if (!restaurando && !list.querySelector('.fp-bat-card')){
+    var tqF = window._fpTqAtual, tqDado = tqF && (_dadosTanques||[]).find(function(t){ return t.nome === tqF.nome; });
+    if (tqDado && tqDado.loteAberto){
+      var laF = tqDado.loteAberto;
+      if (["admin","gestor"].includes(sessao.papel)){
+        if (confirm("⚠️ "+tqDado.nome+" ainda tem o "+laF.lote+" aberto (não foi zerado).\n\nOK = zerar o "+laF.lote+" agora\nCancelar = continuar a batelada assim mesmo")){
+          if (typeof fp_dirty !== "undefined" && fp_dirty){ try{ fp_simSave(null, {auto:true}); }catch(e){} }
+          $("modalFicha").hidden = true; fp_pararPresenca(true);
+          abrirZeradoLoteAnterior(tqDado);
+          return;
+        }
+      } else toast("⚠️ "+tqDado.nome+" ainda tem o "+laF.lote+" aberto (não zerado). Avise o gestor.","aviso");
+    }
+  }
   if (!restaurando){
     var antes = list.querySelectorAll('.fp-bat-card'), ant = antes[antes.length-1];
     if (ant && fp_acidoAvaliar(ant) === 'pendente'){
