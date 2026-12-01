@@ -34,6 +34,59 @@ export default protegido(async function handler(req, res) {
 
   /* ── GET: retorna estado atual de todos os tanques ─────────────── */
   if (req.method === "GET") {
+    /* ── v3.22.1: linha do tempo com histórico (todos os lotes de todos os tanques num período) ── */
+    if (req.query.linhaTempo === "1") {
+      const okD = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ""));
+      const hojeL = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+      const soma = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+      const seg = (iso) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+      const de = okD(req.query.de) ? req.query.de : soma(hojeL, -7), ate = okD(req.query.ate) ? req.query.ate : soma(hojeL, 35);
+      // lê de 8 semanas antes do início (lotes que já estavam no tanque) até o fim; no máximo ~80 semanas
+      const semanas = []; let sm = seg(soma(de, -56));
+      while (sm <= ate && semanas.length < 80) { semanas.push(sm); sm = soma(sm, 7); }
+      const progs = await lerVarios(semanas.map((x) => `prog:${x}`));
+      const hists = await lerVarios(TANQUES.map((t) => CHAVE_HIST(t.id)));
+      const OFF = { Segunda: 0, "Terça": 1, Quarta: 2, Quinta: 3, Sexta: 4, "Sábado": 5, Domingo: 6 };
+      const brs = [], ultEnv = {}, vistos = new Set();
+      semanas.forEach((x, i) => {
+        const d = progs[i]; const itens = Array.isArray(d) ? d : (d && d.itens) || [];
+        itens.forEach((it) => {
+          const dia = it.dataISO || (it.dia && OFF[it.dia] != null ? soma(x, OFF[it.dia]) : x);
+          if (it.tipo === "brassagem" && it.tanque) {
+            const k = it.id || (it.lote + dia); if (vistos.has(k)) return; vistos.add(k);
+            brs.push({ tanque: String(it.tanque).toUpperCase().replace(/[-\s]/g, ""), lote: it.lote || "", estilo: it.estilo || "", ini: dia,
+              feita: !!(it.resultado && it.resultado.em), volume: (it.resultado && it.resultado.volume) || it.volPrev || "", og: (it.resultado && it.resultado.og) || "" });
+          }
+          if (it.tipo === "envase" && it.lote && it.resultado && (it.resultado.qtdEnvasada || it.resultado.litrosFim)) {
+            const L = String(it.lote).trim().toUpperCase(); if (!ultEnv[L] || dia > ultEnv[L]) ultEnv[L] = dia;
+          }
+        });
+      });
+      const enc = {};
+      (hists || []).forEach((h) => (h || []).forEach((z) => {
+        if (!z || !z.lote) return; const L = String(z.lote).trim().toUpperCase();
+        const d = z.encerradoEm ? new Date(new Date(z.encerradoEm).getTime() - 3 * 3600000).toISOString().slice(0, 10) : "";
+        if (d && (!enc[L] || d > enc[L].em)) enc[L] = { em: d, quebra: z.quebraTanque, envasado: z.totalEnvasado };
+      }));
+      const porTq = {};
+      brs.forEach((b) => (porTq[b.tanque] = porTq[b.tanque] || []).push(b));
+      const segs = [];
+      Object.keys(porTq).forEach((tq) => {
+        const l = porTq[tq].sort((a, b) => a.ini.localeCompare(b.ini));
+        l.forEach((b, i) => {
+          if (l.slice(0, i).some((x) => String(x.lote).trim().toUpperCase() === String(b.lote).trim().toUpperCase())) return; // mesmo lote em 2 dias
+          const L = String(b.lote).trim().toUpperCase(), prox = l.slice(i + 1).find((x) => String(x.lote).trim().toUpperCase() !== L);
+          let fim = null, status;
+          if (!b.feita && b.ini > hojeL) status = "previsto";
+          else if (enc[L]) { status = "encerrado"; fim = enc[L].em; }
+          else if (prox && (prox.feita || prox.ini <= hojeL)) { status = "encerrado"; fim = ultEnv[L] && ultEnv[L] < prox.ini ? ultEnv[L] : soma(prox.ini, -1); }
+          else status = "atual";
+          segs.push({ tanque: tq, lote: b.lote, estilo: b.estilo, ini: b.ini, fim, status, volume: b.volume, og: b.og,
+            ultEnvase: ultEnv[L] || "", quebra: enc[L] ? enc[L].quebra : null });
+        });
+      });
+      return res.json({ ok: true, de, ate, hoje: hojeL, segs: segs.filter((x) => (x.fim || "9999") >= de && x.ini <= ate) });
+    }
     const obs    = (await ler(CHAVE_OBS))    || {};
     const manual = (await ler(CHAVE_MANUAL)) || {};
 

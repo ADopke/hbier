@@ -44,6 +44,18 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.22.1 — 01/12/2026
+
+- 📅 Linha do tempo dos tanques: filtro por período (De / Até + atalhos "Próximas
+  6 semanas", "Últimos 3 meses", "Últimos 6 meses", "Este ano") e todos os lotes
+  que passaram por cada tanque no período — encerrados em cinza (início = brassagem,
+  fim = zerado, ou último envase / dia antes do lote seguinte), atual na cor do
+  estágio e previstos tracejados. Passar o dedo/mouse mostra datas, volume, OG e
+  quebra; tocar na barra abre o dossiê do lote. Escala dos dias se ajusta ao período
+- Servidor: `GET /api/tanques?linhaTempo=1&de=&ate=`
+
+---
+
 ## 3.22.0 — 01/12/2026
 
 **App mais dinâmico**

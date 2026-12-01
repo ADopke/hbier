@@ -4084,7 +4084,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.22.0";
+var VERSAO = "3.22.1";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -16364,50 +16364,81 @@ function _cronoTick(){
 }
 function fp_cronoIniciar(){ if (!_cronoTimer) _cronoTimer = setInterval(_cronoTick, 1000); setTimeout(_cronoTick, 300); }
 
-/* ── 7) Linha do tempo dos tanques ── */
-function _ltRender(){
+/* ── 7) Linha do tempo dos tanques (v3.22.1: período escolhido + todos os lotes do histórico) ── */
+var _ltDe = null, _ltAte = null;
+function _ltSomaDias(iso, n){ var d = new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); return _waISO(d); }
+async function _ltRender(){
   var box = $("ltConteudo"); if (!box) return;
-  var tqs = _dadosTanques || [], ciclo = (typeof DIAS_CRITICO !== "undefined" && DIAS_CRITICO) || 15;
-  var hoje = new Date(_hojeISO()+"T12:00:00"), ini = new Date(hoje); ini.setDate(ini.getDate()-7);
-  var DIAS = 42, larg = 22;
+  var hojeI = _hojeISO();
+  if (!_ltDe){ _ltDe = _ltSomaDias(hojeI, -7); _ltAte = _ltSomaDias(hojeI, 35); }
+  var ciclo = (typeof DIAS_CRITICO !== "undefined" && DIAS_CRITICO) || 15;
+  var ctrl = "<div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px;font-size:.78rem'>"+
+    "<label>De <input type='date' id='ltDe' value='"+_ltDe+"' style='width:auto'></label>"+
+    "<label>Até <input type='date' id='ltAte' value='"+_ltAte+"' style='width:auto'></label>"+
+    "<button class='btn mini' data-lt-ir='1'>Ver</button>"+
+    [["prox","Próximas 6 sem."],["m3","Últimos 3 meses"],["m6","Últimos 6 meses"],["ano","Este ano"]].map(function(p){ return "<button class='btn mini secundario' data-lt-preset='"+p[0]+"'>"+p[1]+"</button>"; }).join("")+"</div>";
+  box.innerHTML = ctrl+"<div class='vazio'>Carregando lotes do período…</div>";
+  var r; try{ r = await api("/api/tanques?linhaTempo=1&de="+_ltDe+"&ate="+_ltAte); }catch(e){ box.innerHTML = ctrl+"<div style='color:#B91C1C'>"+esc(e.message)+"</div>"; return; }
+  var ini = new Date(_ltDe+"T12:00:00"), DIAS = Math.max(1, Math.round((new Date(_ltAte+"T12:00:00") - ini)/86400000) + 1);
+  var larg = DIAS <= 50 ? 22 : DIAS <= 100 ? 12 : DIAS <= 200 ? 7 : 4;
   var idx = function(iso){ return Math.round((new Date(String(iso).slice(0,10)+"T12:00:00") - ini)/86400000); };
-  var cab = "", fds = [];
+  var iHoje = idx(hojeI), cab = "", fds = [];
   for (var i = 0; i < DIAS; i++){
     var d = new Date(ini); d.setDate(d.getDate()+i);
-    var sab = d.getDay() === 0 || d.getDay() === 6, eHoje = i === 7;
-    fds.push(sab);
-    cab += "<div style='width:"+larg+"px;flex-shrink:0;text-align:center;font-size:.58rem;line-height:1.1;"+(eHoje?"font-weight:900;color:#DC2626":sab?"color:#9CA3AF":"color:#6B7280")+"'>"+
-      ["D","S","T","Q","Q","S","S"][d.getDay()]+"<br>"+d.getDate()+"</div>";
+    var sab = d.getDay() === 0 || d.getDay() === 6; fds.push(sab);
+    var rot = larg >= 12 ? ["D","S","T","Q","Q","S","S"][d.getDay()]+"<br>"+d.getDate() : (d.getDate() === 1 ? MESES_LIMP[d.getMonth()] : (d.getDay() === 1 && larg >= 7 ? String(d.getDate()) : ""));
+    cab += "<div style='width:"+larg+"px;flex-shrink:0;text-align:"+(larg>=12?"center":"left")+";font-size:.58rem;line-height:1.1;white-space:nowrap;overflow:visible;"+(i===iHoje?"font-weight:900;color:#DC2626":sab&&larg>=12?"color:#9CA3AF":"color:#6B7280")+"'>"+rot+"</div>";
   }
   var COR = { fermentando:"#F59E0B", maturando:"#3B82F6", critico:"#DC2626", pronto:"#16A34A", brassagem:"#EA580C", envasando:"#0EA5E9" };
-  var barra = function(de, ate, cor, txt, tracejado){
+  var barra = function(de, ate, cor, txt, tit, tracejado, lote){
     var a = Math.max(0, idx(de)), b = Math.min(DIAS-1, idx(ate)); if (b < 0 || a > DIAS-1 || b < a) return "";
-    return "<div title='"+esc(txt)+"' style='position:absolute;top:3px;height:20px;left:"+(a*larg)+"px;width:"+((b-a+1)*larg-2)+"px;border-radius:5px;"+
+    return "<div title='"+esc(tit)+"'"+(lote ? " data-lt-lote='"+esc(lote)+"'" : "")+" style='position:absolute;top:3px;height:20px;cursor:"+(lote?"pointer":"default")+";left:"+(a*larg)+"px;width:"+Math.max(3,(b-a+1)*larg-2)+"px;border-radius:5px;"+
       (tracejado ? "border:2px dashed "+cor+";background:"+cor+"22;color:"+cor : "background:"+cor+";color:#fff")+
       ";font-size:.62rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 5px;box-sizing:border-box'>"+esc(txt)+"</div>";
   };
-  var linhas = tqs.map(function(t){
-    var bars = "";
-    if (t.lote && t.estagio !== "livre" && t.estagio !== "planejado"){
-      var de = t.brassadoEm ? String(t.brassadoEm).slice(0,10) : _hojeISO();
-      var fimD = new Date(de+"T12:00:00"); fimD.setDate(fimD.getDate()+ciclo-1);
-      var fimISO = fimD.toISOString().slice(0,10); if (fimISO < _hojeISO()) fimISO = _hojeISO();
-      bars += barra(de, fimISO, COR[t.estagio] || "#6B7280", t.lote+" · "+(t.estagioLabel||t.estagio));
-    }
-    (t.proximasBrassagens||[]).forEach(function(b){
-      if (!b.dataISO) return;
-      var f = new Date(b.dataISO+"T12:00:00"); f.setDate(f.getDate()+ciclo-1);
-      bars += barra(b.dataISO, f.toISOString().slice(0,10), "#7C3AED", "📅 "+(b.lote||b.estilo||"brassagem prevista"), true);
+  var porTq = {}; (r.segs||[]).forEach(function(sg){ (porTq[sg.tanque] = porTq[sg.tanque] || []).push(sg); });
+  var nLotes = 0;
+  var linhas = (_dadosTanques||[]).map(function(t){
+    var nomeUp = String(t.nome).toUpperCase().replace(/[-\s]/g,""), bars = "";
+    (porTq[nomeUp]||[]).forEach(function(sg){
+      nLotes++;
+      var tit = sg.lote+" · "+(sg.estilo||"")+" · "+_dsData(sg.ini)+(sg.fim ? " a "+_dsData(sg.fim) : "")+(sg.volume ? " · "+sg.volume+" L" : "")+(sg.og ? " · OG "+sg.og : "")+(sg.quebra != null ? " · quebra "+Math.round(sg.quebra)+" L" : "");
+      if (sg.status === "previsto"){ bars += barra(sg.ini, _ltSomaDias(sg.ini, ciclo-1), "#7C3AED", "📅 "+(sg.lote||sg.estilo), "Previsto: "+tit, true, ""); return; }
+      if (sg.status === "encerrado"){ bars += barra(sg.ini, sg.fim || sg.ini, "#78716C", sg.lote, "Encerrado: "+tit, false, sg.lote); return; }
+      var atual = String(t.lote||"").trim().toUpperCase() === String(sg.lote||"").trim().toUpperCase();
+      var fimE = _ltSomaDias(sg.ini, ciclo-1); if (fimE < hojeI) fimE = hojeI;
+      bars += barra(sg.ini, fimE, atual ? (COR[t.estagio] || "#6B7280") : "#A8A29E", sg.lote+(atual ? " · "+(t.estagioLabel||t.estagio) : ""), (atual ? "No tanque: " : "")+tit, false, sg.lote);
     });
-    var fundo = fds.map(function(sab, i){ return "<div style='position:absolute;top:0;bottom:0;left:"+(i*larg)+"px;width:"+larg+"px;"+(i===7?"background:rgba(220,38,38,.10);":sab?"background:rgba(0,0,0,.035);":"")+"'></div>"; }).join("");
+    var fundo = fds.map(function(sab, i){ return (i===iHoje || (sab && larg>=7)) ? "<div style='position:absolute;top:0;bottom:0;left:"+(i*larg)+"px;width:"+larg+"px;"+(i===iHoje?"background:rgba(220,38,38,.12);":"background:rgba(0,0,0,.035);")+"'></div>" : ""; }).join("");
     return "<div style='display:flex;align-items:center;border-top:1px solid var(--linha,#eee)'>"+
-      "<div style='width:56px;flex-shrink:0;font-weight:800;font-size:.78rem'>"+esc(t.nome)+"<div style='font-size:.6rem;color:var(--muted);font-weight:600'>"+fmtNum(t.capacidade||0)+" L</div></div>"+
+      "<div style='width:56px;flex-shrink:0;font-weight:800;font-size:.78rem;position:sticky;left:0;background:var(--card,#fff);z-index:2'>"+esc(t.nome)+"<div style='font-size:.6rem;color:var(--muted);font-weight:600'>"+fmtNum(t.capacidade||0)+" L</div></div>"+
       "<div style='position:relative;height:28px;width:"+(DIAS*larg)+"px;flex-shrink:0'>"+fundo+bars+"</div></div>";
   }).join("");
-  box.innerHTML = "<div style='font-size:.7rem;color:var(--muted);margin:2px 0 6px'>Barras cheias = lote no tanque (fim estimado pelo ciclo de "+ciclo+" dias) · tracejado roxo = brassagem prevista · coluna vermelha = hoje. "+
-      "<span style='color:#F59E0B'>■</span> fermentando <span style='color:#3B82F6'>■</span> maturando <span style='color:#16A34A'>■</span> pronto <span style='color:#DC2626'>■</span> atenção</div>"+
-    "<div style='display:inline-block;min-width:100%'><div style='display:flex'><div style='width:56px;flex-shrink:0'></div><div style='display:flex'>"+cab+"</div></div>"+linhas+"</div>";
+  box.innerHTML = ctrl+
+    "<div style='font-size:.7rem;color:var(--muted);margin:0 0 6px'>"+_dsData(_ltDe)+" a "+_dsData(_ltAte)+" · "+nLotes+" lote(s). "+
+      "<span style='color:#78716C'>■</span> encerrado <span style='color:#F59E0B'>■</span> fermentando <span style='color:#3B82F6'>■</span> maturando <span style='color:#16A34A'>■</span> pronto <span style='color:#DC2626'>■</span> atenção · tracejado roxo = previsto (ciclo de "+ciclo+" d) · toque na barra para abrir o dossiê do lote</div>"+
+    "<div style='display:inline-block;min-width:100%'><div style='display:flex'><div style='width:56px;flex-shrink:0;position:sticky;left:0;background:var(--card,#fff);z-index:2'></div><div style='display:flex'>"+cab+"</div></div>"+linhas+"</div>";
 }
+document.addEventListener("click", function(ev){
+  var t = ev.target; if (!t || !t.closest) return;
+  var p = t.closest("[data-lt-preset]"), ir = t.closest("[data-lt-ir]"), bl = t.closest("[data-lt-lote]");
+  var h = _hojeISO();
+  if (p){
+    var k = p.dataset.ltPreset;
+    if (k === "prox"){ _ltDe = _ltSomaDias(h, -7); _ltAte = _ltSomaDias(h, 35); }
+    if (k === "m3"){ _ltDe = _ltSomaDias(h, -90); _ltAte = _ltSomaDias(h, 14); }
+    if (k === "m6"){ _ltDe = _ltSomaDias(h, -182); _ltAte = _ltSomaDias(h, 14); }
+    if (k === "ano"){ _ltDe = h.slice(0,4)+"-01-01"; _ltAte = h.slice(0,4)+"-12-31"; }
+    _ltRender();
+  }
+  if (ir){
+    var de = $("ltDe").value, ate = $("ltAte").value;
+    if (!de || !ate || ate < de){ toast("Escolha um período válido.","aviso"); return; }
+    if ((new Date(ate) - new Date(de))/86400000 > 400){ toast("Período máximo: cerca de 1 ano.","aviso"); return; }
+    _ltDe = de; _ltAte = ate; _ltRender();
+  }
+  if (bl){ abrirDossiePorLote(bl.dataset.ltLote); }
+});
 document.addEventListener("click", function(ev){
   var h = ev.target && ev.target.closest && ev.target.closest("#ltCabecalho"); if (!h) return;
   var c = $("ltConteudo"), ab = c.hidden;
