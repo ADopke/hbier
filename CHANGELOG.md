@@ -44,6 +44,21 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.1 — 01/12/2026
+
+**📖 Receita obrigatória antes das bateladas**
+
+- "+ Adicionar batelada" não abre a 1ª batelada sem receita carregada: avisa
+  "🔒 Carregue a receita antes de começar as bateladas" e leva ao seletor
+- Faixa amarela na aba Bateladas enquanto não houver receita, com "Escolher receita"
+- Ao abrir a ficha: se o estilo tem uma única receita, ela é carregada sozinha
+  ("📖 Receita X carregada automaticamente"); se tem várias, elas vão para o topo
+  da lista e a faixa pede para escolher
+- Trocar de receita com bateladas já lançadas pede confirmação
+- Fichas antigas com bateladas e sem receita não são bloqueadas (só o aviso)
+
+---
+
 ## 3.23.0 — 01/12/2026
 
 **🔁 Fermento passado direto de tanque para tanque**

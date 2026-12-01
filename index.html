@@ -4084,7 +4084,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.23.0";
+var VERSAO = "3.23.1";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -15420,6 +15420,11 @@ function fp_addBatelada(opts){
 
   var list=document.getElementById('fp-bat-list');
   if(!list){ console.error('fp-bat-list não encontrado'); return; }
+  if (!restaurando && !list.querySelector('.fp-bat-card') && !fp_temReceita()){
+    toast("🔒 Carregue a receita antes de começar as bateladas.","erro");
+    fp_irParaReceita();
+    return;
+  }
   if (!restaurando && !list.querySelector('.fp-bat-card')){
     var tqF = window._fpTqAtual, tqDado = tqF && (_dadosTanques||[]).find(function(t){ return t.nome === tqF.nome; });
     if (tqDado && tqDado.loteAberto){
@@ -16666,6 +16671,49 @@ document.addEventListener("input", function(ev){
   if (t.matches("[data-acido],[data-ph5]")) fp_acidoAvaliar(t.closest(".fp-bat-card"));
 });
 
+
+/* ── v3.23.1 — receita obrigatória antes da 1ª batelada ── */
+function fp_temReceita(){ return !!((document.getElementById("fp-receita-id-usado")||{}).value); }
+function fp_irParaReceita(){
+  var tab = document.querySelector("#fp-tabs .fp-tab[data-fp-panel='receita']"); if (tab) tab.click();
+  var sec = document.getElementById("fp-sec-seletor-receita");
+  if (sec){
+    if (sec.classList.contains("collapsed")){ var h = sec.querySelector(".fp-sec-head"); if (h) h.click(); }
+    setTimeout(function(){ sec.scrollIntoView({behavior:"smooth", block:"center"}); var sel = document.getElementById("fp-sel-receita"); if (sel) sel.focus(); }, 150);
+  }
+}
+window.fp_irParaReceita = fp_irParaReceita;
+function fp_atualizarAvisoReceita(msgExtra){
+  var av = document.getElementById("fp-aviso-receita"); if (!av) return;
+  if (fp_temReceita()){ av.hidden = true; av.style.display = "none"; return; }
+  var nBat = document.querySelectorAll("#fp-bat-list .fp-bat-card").length;
+  av.hidden = false; av.style.display = "flex";
+  av.innerHTML = "📖 Nenhuma receita carregada"+(nBat ? " (as bateladas desta ficha foram lançadas sem receita)" : " — carregue antes de começar as bateladas")+
+    (msgExtra ? "<span style='font-weight:600'>· "+esc(msgExtra)+"</span>" : "")+
+    "<button type='button' class='fp-btn' onclick='fp_irParaReceita()' style='margin-left:auto;padding:3px 10px'>Escolher receita</button>";
+}
+async function fp_autoReceita(){
+  var app = document.getElementById("fp-app"); if (!app) return;
+  if (fp_temReceita() || document.querySelectorAll("#fp-bat-list .fp-bat-card").length){ fp_atualizarAvisoReceita(); return; }
+  var estilo = (window._fpTqAtual && window._fpTqAtual.estilo) || "";
+  try{ if (!recListaCache){ var rl = await api("/api/receita?lista=1"); recListaCache = rl.receitas || []; rec_popularSelectFicha(); } }catch(e){}
+  var k = _normTxt(_estiloCanonico(estilo) || estilo);
+  var doEstilo = k ? (recListaCache||[]).filter(function(r){ return _normTxt(r.estilo && r.estilo !== "—" ? r.estilo : r.nome) === k || _normTxt(r.nome) === k; }) : [];
+  var sel = document.getElementById("fp-sel-receita");
+  if (doEstilo.length === 1 && sel){
+    sel.value = doEstilo[0].id; fp_onSelecionarReceita();
+    await fp_carregarReceitaSelecionada();
+    toast("📖 Receita "+doEstilo[0].nome+" carregada automaticamente (estilo "+estilo+").","ok");
+    fp_atualizarAvisoReceita(); return;
+  }
+  if (doEstilo.length > 1 && sel){
+    // coloca as receitas do estilo no topo da lista
+    doEstilo.slice().reverse().forEach(function(r){ var o = sel.querySelector("option[value='"+CSS.escape(r.id)+"']"); if (o) sel.insertBefore(o, sel.options[1] || null); });
+    fp_atualizarAvisoReceita(doEstilo.length+" receitas de "+estilo+": escolha qual usar");
+    return;
+  }
+  fp_atualizarAvisoReceita();
+}
 /* ==================================================================
    🧬 Fermentos (v3.18.0): geração calculada pela origem (fermento novo = G1;
    reaproveitado do lote X = geração de X + 1), limite por cepa e validade da coleta
@@ -18427,6 +18475,7 @@ function abrirFichaLote(tq){
   /* ══════════ ABA BATELADAS ══════════ */
   '<div class="fp-panel" id="fp-panel-bateladas">'+
     '<div class="fp-exec-banner">👷 Aba de preenchimento pelo <strong>Executor</strong> — tempos, volumes e medições reais de cada batelada</div>'+
+    '<div id="fp-aviso-receita" hidden style="margin:8px 0;padding:8px 12px;border-radius:8px;background:#FEF3C7;border:1.5px solid #F59E0B;color:#78350F;font-weight:700;font-size:.85rem;display:none;align-items:center;gap:8px;flex-wrap:wrap"></div>'+
     '<div class="fp-bat-list" id="fp-bat-list"></div>'+
     '<button class="fp-add-bat-btn" onclick="fp_addBatelada()" style="margin-top:10px">＋ Adicionar batelada</button>'+
     '<div class="fp-dur-total-geral" id="fp-dur-total-geral" style="display:none">⏱ Tempo total de brassagem: <span>—</span></div>'+
@@ -18770,6 +18819,7 @@ function abrirFichaLote(tq){
   fp_iniciarPresenca(lote);
   setTimeout(function(){ try{ fp_levPreencherOrigens(); }catch(e){} }, 1300);
   try{ fp_cronoIniciar(); }catch(e){}
+  setTimeout(function(){ try{ fp_autoReceita(); }catch(e){} }, 1600);
 
   /* — popula select de receitas na ficha — */
   rec_initFichaSelect();
@@ -19204,6 +19254,13 @@ async function fp_carregarReceitaSelecionada(){
   var sel = document.getElementById('fp-sel-receita');
   if(!sel||!sel.value){ return; }
   var id = sel.value;
+  // v3.23.1 — trocar de receita com bateladas já lançadas pede confirmação
+  var atualId = (document.getElementById('fp-receita-id-usado')||{}).value || "";
+  var nBat = document.querySelectorAll('#fp-bat-list .fp-bat-card').length;
+  if (atualId && atualId !== id && nBat){
+    var recA = (recListaCache||[]).find(function(x){ return x.id === atualId; });
+    if (!confirm("Já há "+nBat+" batelada(s) com a receita "+(recA ? recA.nome : "atual")+".\nTrocar a receita mesmo assim?")){ sel.value = atualId; fp_onSelecionarReceita(); return; }
+  }
   try{
     var r = await fetch('/api/receita?id='+encodeURIComponent(id),{credentials:'include'});
     var json = await r.json();
@@ -19373,6 +19430,7 @@ function fp_aplicarReceita(rec){
   // feedback visual
   var info = document.getElementById('fp-receita-info');
   if(info) info.textContent = '✅ Receita "'+esc(rec.nome||'')+'" carregada com sucesso!';
+  try{ fp_atualizarAvisoReceita(); }catch(e){}
 }
 
 /* — painel Receitas: nova receita — */
