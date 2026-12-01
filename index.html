@@ -3726,6 +3726,7 @@ table.fp-data td .fp-audit-badge{display:block;font-size:9px;margin:1px 0 0;padd
         </div>
         <div>
           <label style="font-size:.8rem;font-weight:600;color:var(--verde);display:block;margin-bottom:4px">Tanque destino</label>
+          <div id="brassTanqueAviso" hidden style="margin:0 0 6px;padding:6px 9px;border-radius:7px;font-size:.78rem;font-weight:700;line-height:1.35"></div>
           <select id="brassTanque"
             style="width:100%;padding:9px;border:1.5px solid var(--linha);border-radius:8px;font-size:.9rem;background:#fff"
             onchange="(function(sel){var cap={'TQ01':8000,'TQ02':8000,'TQ03':8000,'TQ04':9000,'TQ05':14000,'TQ06':2000,'TQ07':3000,'TQ08':1000};var vol=cap[sel.value.trim().toUpperCase()];var el=document.getElementById('brassVolPrev');if(el&&vol&&!el._editadoManual){el.value=vol;}if(!document.getElementById('brassLote')._editadoManual && window._sugerirLote) window._sugerirLote();})(this)">
@@ -4075,7 +4076,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.21.1";
+var VERSAO = "3.21.2";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -7279,6 +7280,32 @@ function _confirmarFeriado(dataISO){
 }
 
 // ── 2. Conflito de tanque ao programar brassagem ──
+
+/* ── v3.21.2 — aviso ao vivo do tanque escolhido na Nova/Editar Brassagem ── */
+async function _brassAvisoTanque(){
+  var av = $("brassTanqueAviso"), sel = $("brassTanque"); if (!av || !sel) return;
+  var tqNome = sel.value, iso = parseDiaSelect(($("brassDia")||{}).value || "").dataISO;
+  if (!tqNome){ av.hidden = true; return; }
+  var tqs = await _garantirTanques();
+  var tq = tqs.find(function(t){ return _tqNorm(t.nome) === _tqNorm(tqNome); });
+  var editId = (typeof _brasseditando !== "undefined" && _brasseditando) ? _brasseditando.id : null;
+  var msgs = iso ? await _conflitosTanque(tqNome, iso, editId) : [];
+  var ocupado = tq && ["fermentando","maturando","critico","pronto","envasando"].indexOf(tq.estagio) !== -1 && tq.lote && tq.brassadoId !== editId;
+  var vermelho = (iso && iso <= _hojeISO() && ocupado) || msgs.some(function(m){ return m.indexOf("já tem") >= 0; });
+  if (!msgs.length && ocupado){
+    msgs = [tq.nome+" ainda está com "+tq.lote+" ("+(tq.estagioLabel||tq.estagio)+", "+(tq.diasTanque||0)+"d)"+(iso ? "." : " — escolha o dia para conferir se estará livre.")];
+    if (iso && !vermelho) msgs = [];
+  }
+  if (iso && iso <= _hojeISO() && ocupado && !msgs.length) msgs = [tq.nome+" ainda tem cerveja ("+tq.lote+") e a brassagem é para hoje."];
+  av.hidden = !msgs.length;
+  if (!msgs.length) return;
+  av.innerHTML = (vermelho ? "🚫 " : "⚠️ ")+msgs.map(esc).join("<br>")+(vermelho ? "<br><small>Ao salvar, vai pedir confirmação.</small>" : "<br><small>Dá para salvar — só garanta que ele esteja envasado e zerado até lá.</small>");
+  av.style.background = vermelho ? "#FEF2F2" : "#FEF3C7";
+  av.style.border = "1.5px solid "+(vermelho ? "#DC2626" : "#F59E0B");
+  av.style.color = vermelho ? "#991B1B" : "#78350F";
+}
+document.addEventListener("change", function(ev){ if (ev.target && (ev.target.id === "brassTanque" || ev.target.id === "brassDia")) _brassAvisoTanque(); });
+
 async function _conflitosTanque(tqNome, dataISO, idIgnorar){
   var msgs = [];
   if (!tqNome || !dataISO) return msgs;
@@ -9067,8 +9094,12 @@ async function popularSelectTanques(selectId, modoEnvase, valorAtual) {
       }
       opts.push("<option value='" + val + "'" + (disabled?" disabled":"") + ">" + label + "</option>");
     });
+    // v3.21.2 — brassagem: todos os tanques podem ser escolhidos (planejar no tanque que ainda vai esvaziar);
+    // o aviso embaixo do campo e o "Conflito de tanque" ao salvar mostram se ele estará livre na data
+    if (!modoEnvase) opts = opts.map(function(o){ return o.replace(" disabled>", ">"); });
     sel.innerHTML = opts.join("");
     if (valorAtual) sel.value = valorAtual;
+    if (selectId === "brassTanque") _brassAvisoTanque();
     // auto-fill volume previsto ao popular select de brassagem com tanque pr\u00E9-selecionado
     if (selectId === "brassTanque" && sel.value) sel.dispatchEvent(new Event("change"));
   } catch(e) {

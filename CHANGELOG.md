@@ -44,6 +44,17 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.21.2 — 01/12/2026
+
+- Nova/Editar Brassagem: todos os tanques podem ser escolhidos, também pela
+  Programação (antes os ocupados ficavam travados lá, mas o "Programar brassagem"
+  do card do tanque passava por cima). Aviso embaixo do campo: ⚠️ amarelo quando o
+  tanque ainda tem lote e precisa estar envasado/zerado até a data; 🚫 vermelho
+  quando é para hoje com cerveja no tanque ou já há outra brassagem perto da data
+  (aí pede confirmação ao salvar, como já fazia)
+
+---
+
 ## 3.21.1 — 30/11/2026
 
 - Barras das bateladas: OG real (no tanque) ao lado da litragem de cada batelada pronta ("✓ 1.360 L · 1.048")
