@@ -4084,7 +4084,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.22.1";
+var VERSAO = "3.23.0";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -16705,13 +16705,33 @@ async function fp_levPreencherOrigens(){
     return "<option value='lote:"+esc(l.lote)+"'>"+(venc?"⚠ ":"")+esc(l.lote)+" — "+esc(l.cepa||"cepa ?")+" — G"+l.geracao+" → G"+(l.geracao+1)+
       " — coletado "+(l.coleta.em ? _dsData(l.coleta.em).slice(0,5) : "?")+(dias!=null?" ("+dias+" d"+(venc?", VENCIDO":"")+")":"")+(usado.length?" · já usado em "+usado.join(", "):"")+"</option>";
   };
-  sel.innerHTML = "<option value=''>— Selecione —</option><option value='novo'>🆕 Fermento novo (pacote / compra) → G1</option>"+
-    (mesma.length ? "<optgroup label='♻️ Reaproveitar coleta"+(cepa?" — mesma cepa":"")+"'>"+mesma.map(opt).join("")+"</optgroup>" : "")+
+  // v3.23.0 — 🔁 direto de tanque para tanque (lotes ativos nos tanques e lotes recentes)
+  var porLoteF = {}; r.lotes.forEach(function(l){ porLoteF[String(l.lote).trim().toUpperCase()] = l; });
+  var ativos = (_dadosTanques||[]).filter(function(t){ return t.lote && String(t.lote).trim() !== meuLote && ["fermentando","maturando","pronto","critico","envasando"].indexOf(t.estagio) >= 0; });
+  var setAtivos = {}; ativos.forEach(function(t){ setAtivos[String(t.lote).trim().toUpperCase()] = 1; });
+  var optTq = function(t){
+    var l = porLoteF[String(t.lote).trim().toUpperCase()] || {}, g = l.geracao, cp = l.cepa || "";
+    return "<option value='tq:"+esc(t.lote)+"'>"+esc(t.nome)+" — "+esc(t.lote)+" — "+esc(cp || "cepa ?")+" — "+(g ? "G"+g+" → G"+(g+1) : "G? (perguntar)")+" · "+esc(t.estagioLabel||t.estagio)+"</option>";
+  };
+  var tqMesma = ativos.filter(function(t){ var l = porLoteF[String(t.lote).trim().toUpperCase()]; return !cepa || !l || !l.cepa || _fermMesma(l.cepa, cepa); });
+  var tqOutras = ativos.filter(function(t){ return tqMesma.indexOf(t) < 0; });
+  var recentes = r.lotes.filter(function(l){ return l.lote !== meuLote && !setAtivos[String(l.lote).trim().toUpperCase()] && l.geracao && _fermDias(l.inoculadoEm) != null && _fermDias(l.inoculadoEm) <= 45 && !(l.coleta.realizada && /colet/i.test(l.coleta.destino||"")); })
+    .sort(function(a,b){ return String(b.inoculadoEm).localeCompare(String(a.inoculadoEm)); }).slice(0, 10);
+  window._fermAtivos = ativos;
+  sel.innerHTML = "<option value=''>— Selecione —</option>"+
+    (tqMesma.length ? "<optgroup label='🔁 Direto do tanque"+(cepa?" — mesma cepa":"")+"'>"+tqMesma.map(optTq).join("")+"</optgroup>" : "")+
+    (tqOutras.length ? "<optgroup label='🔁 Direto do tanque — outras cepas'>"+tqOutras.map(optTq).join("")+"</optgroup>" : "")+
+    (recentes.length ? "<optgroup label='🔁 Lotes recentes (já zerados)'>"+recentes.map(function(l){ return "<option value='tq:"+esc(l.lote)+"'>"+esc(l.lote)+" — "+esc(l.cepa||"cepa ?")+" — G"+l.geracao+" → G"+(l.geracao+1)+"</option>"; }).join("")+"</optgroup>" : "")+
+    "<option value='novo'>🆕 Fermento novo (pacote / compra) → G1</option>"+
+    (mesma.length ? "<optgroup label='♻️ Coleta guardada"+(cepa?" — mesma cepa":"")+"'>"+mesma.map(opt).join("")+"</optgroup>" : "")+
     (outras.length ? "<optgroup label='Outras cepas'>"+outras.map(opt).join("")+"</optgroup>" : "")+
     "<option value='manual'>✏️ Informar a geração manualmente</option>";
   window._fermLotes = r;
   if (salvo && salvo.origem){
-    var v = salvo.origem === "lote" ? "lote:"+salvo.origemLote : salvo.origem;
+    var v = salvo.origem === "lote" ? "lote:"+salvo.origemLote : salvo.origem === "tanque" ? "tq:"+salvo.origemLote : salvo.origem;
+    if (salvo.origem === "tanque" && !sel.querySelector("option[value='tq:"+CSS.escape(salvo.origemLote)+"']")){
+      var o2 = document.createElement("option"); o2.value = v; o2.textContent = "🔁 "+salvo.origemLote+" → G"+salvo.geracao; sel.insertBefore(o2, sel.options[1] || null);
+    }
     if (salvo.origem === "lote" && !sel.querySelector("option[value='lote:"+CSS.escape(salvo.origemLote)+"']")){
       var o = document.createElement("option"); o.value = v; o.textContent = salvo.origemLote+" — G"+(Number(salvo.geracao)-1)+" → G"+salvo.geracao; sel.appendChild(o);
     }
@@ -16726,11 +16746,41 @@ function fp_levOrigemMudou(restaurando){
   var forn = document.getElementById("fp-lev-forn-box"), av = document.getElementById("fp-lev-aviso");
   if (!sel || !gEl) return;
   var v = sel.value, r = window._fermLotes || { lotes: [], cfg: { limites:{}, diasMax:15 } };
+  if (restaurando && v.indexOf("tq:") === 0) window._fermPaiMarcado = v.slice(3);
+  if (!restaurando && window._fermPaiMarcado && v !== "tq:"+window._fermPaiMarcado){
+    var antPai = window._fermPaiMarcado, meuA = ((document.getElementById("fp-app")||{dataset:{}}).dataset.fpLote || "").trim();
+    window._fermPaiMarcado = null;
+    api("/api/ficha",{method:"POST",body:{acao:"fermentoPassado", lote: antPai, para: meuA, remover: true}}).catch(function(){});
+  }
   var cepa = (document.getElementById("fpl-cepa")||{}).value || "";
   forn.hidden = v !== "novo";
   gEl.readOnly = v !== "manual";
   var msg = "", cor = "";
   if (v === "novo"){ if (!restaurando || !gEl.value) gEl.value = "1"; }
+  else if (v.indexOf("tq:") === 0){
+    var lp = v.slice(3), lt = r.lotes.find(function(x){ return String(x.lote).trim().toUpperCase() === lp.trim().toUpperCase(); }) || { lote: lp, cepa: "", geracao: null };
+    var gPai = lt.geracao;
+    if (!gPai && !restaurando){
+      var resp = prompt("Qual a geração do fermento que está no "+lp+"?\n(ex.: 16 — o lote novo fica com 17; o app grava a geração no "+lp+" também)");
+      gPai = parseInt(resp, 10);
+      if (!(gPai > 0)){ sel.value = ""; gEl.value = ""; av.hidden = true; return; }
+      lt.geracao = gPai; lt._perguntado = true;
+    }
+    if (gPai){
+      if (!restaurando || !gEl.value) gEl.value = String(gPai + 1);
+      var limT = _fermLimite(cepa || lt.cepa, r.cfg);
+      if (limT && gPai + 1 > limT){ msg = "🚫 G"+(gPai+1)+" passa do limite de "+limT+" gerações para "+(cepa||lt.cepa)+". Use fermento novo."; cor = "red"; }
+      else if (cepa && lt.cepa && !_fermMesma(cepa, lt.cepa)){ msg = "⚠️ Cepa diferente da receita: o "+lp+" é "+lt.cepa+", a receita pede "+cepa+"."; cor = "amber"; }
+      else if (limT && gPai + 1 >= limT){ msg = "⚠️ Última geração permitida ("+limT+") para esta cepa. Próxima: fermento novo."; cor = "amber"; }
+      else msg = "✅ G"+(gPai+1)+" — passado direto do "+lp+(limT ? " · limite "+limT : "");
+    }
+    if (!restaurando){
+      var meuL = (document.getElementById("fp-app")||{dataset:{}}).dataset.fpLote || "";
+      window._fermPaiMarcado = lp;
+      api("/api/ficha",{method:"POST",body:{acao:"fermentoPassado", lote: lp, para: meuL.trim(), geracao: lt._perguntado ? gPai : null}})
+        .then(function(){ _fermCache = null; }).catch(function(e){ toast("Não marquei no "+lp+": "+e.message,"aviso"); });
+    }
+  }
   else if (v.indexOf("lote:") === 0){
     var l = r.lotes.find(function(x){ return x.lote === v.slice(5); });
     if (l){
@@ -16783,7 +16833,7 @@ async function carregarFermentosPainel(){
         "<div style='font-size:.8rem;margin-top:4px'><b>Coletado e disponível:</b> "+(disp.length ? disp.map(function(l){ var d = _fermDias(l.coleta.em);
             return "<span style='display:inline-block;margin:2px 6px 2px 0;padding:1px 7px;border-radius:6px;background:"+(d!=null&&d>cfg.diasMax?"#FEE2E2":"#DCFCE7")+"'>"+esc(l.lote)+" · G"+(l.geracao||"?")+" · "+(d!=null?d+" d":"?")+"</span>"; }).join("") : "<span style='color:var(--muted)'>nenhum</span>")+"</div>"+
         "<details style='margin-top:4px'><summary style='cursor:pointer;font-size:.78rem'>Lotes ("+g.lotes.length+")</summary><table class='pg-tab'><thead><tr><th>Lote</th><th>Geração</th><th>Origem</th><th>Inoculado</th><th>Coleta</th></tr></thead><tbody>"+
-          g.lotes.map(function(l){ return "<tr><td>"+esc(l.lote)+"</td><td><b>"+(l.geracao?"G"+l.geracao:"—")+"</b></td><td>"+(l.origem==="novo"?"🆕 novo"+(l.fornecedorLote?" ("+esc(l.fornecedorLote)+")":""):l.origemLote?"♻️ "+esc(l.origemLote):"—")+"</td><td>"+(l.inoculadoEm?_dsData(l.inoculadoEm):"—")+"</td><td>"+(l.coleta.realizada?(/purg/i.test(l.coleta.destino)?"🗑 purgado":"🧫 "+_dsData(l.coleta.em)):(l.coleta.destino?esc(l.coleta.destino)+" (prev.)":"—"))+(l.usadoEm.length?" → "+l.usadoEm.map(esc).join(", "):"")+"</td></tr>"; }).join("")+
+          g.lotes.map(function(l){ return "<tr><td>"+esc(l.lote)+"</td><td><b>"+(l.geracao?"G"+l.geracao:"—")+"</b></td><td>"+(l.origem==="novo"?"🆕 novo"+(l.fornecedorLote?" ("+esc(l.fornecedorLote)+")":""):l.origemLote?(l.origem==="tanque"?"🔁 ":"♻️ ")+esc(l.origemLote):"—")+"</td><td>"+(l.inoculadoEm?_dsData(l.inoculadoEm):"—")+"</td><td>"+(/passado/i.test(l.coleta.destino||"")?"🔁 passado direto":l.coleta.realizada?(/purg/i.test(l.coleta.destino)?"🗑 purgado":"🧫 "+_dsData(l.coleta.em)):(l.coleta.destino?esc(l.coleta.destino)+" (prev.)":"—"))+(l.usadoEm.length?" → "+l.usadoEm.map(esc).join(", "):"")+"</td></tr>"; }).join("")+
         "</tbody></table></details></div>";
     }).join("");
     box.innerHTML =
@@ -17981,7 +18031,8 @@ function fp_simSave(btn, opts){
     fermento: (function(){
       var sel = document.getElementById('fp-lev-origem'), v = sel ? sel.value : '';
       var g = (document.getElementById('fp-lev-geracao')||{}).value || '';
-      return { origem: v.indexOf('lote:') === 0 ? 'lote' : v, origemLote: v.indexOf('lote:') === 0 ? v.slice(5) : '',
+      return { origem: v.indexOf('lote:') === 0 ? 'lote' : v.indexOf('tq:') === 0 ? 'tanque' : v,
+        origemLote: v.indexOf('lote:') === 0 ? v.slice(5) : v.indexOf('tq:') === 0 ? v.slice(3) : '',
         fornecedorLote: (document.getElementById('fp-lev-fornecedor')||{}).value || '',
         geracao: (String(g).match(/\d+/)||[''])[0], cepa: (document.getElementById('fpl-cepa')||{}).value || '' };
     })(),
@@ -18034,7 +18085,7 @@ function fp_simSave(btn, opts){
 }
 
 function abrirFichaLote(tq){
-  window._fpFermSalvo = null;
+  window._fpFermSalvo = null; window._fermPaiMarcado = null;
   window._fpTqAtual = tq; // guarda para reabrir em caso de conflito
   window._fpProgChecks = window._fpProgChecks || null; // preserva se veio do botão da prog, senão null
   /* — dados do cabeçalho vindos do objeto tq — */
@@ -18473,6 +18524,7 @@ function abrirFichaLote(tq){
             '<option value="">— Selecione —</option>'+
             '<option value="Coletar fermento">🧪 Coletar fermento</option>'+
             '<option value="Purgar fermento">🗑 Purgar fermento</option>'+
+            '<option value="Passado direto para outro tanque">🔁 Passado direto para outro tanque</option>'+
           '</select>'+
         '</div>'+
       '</div>'+
@@ -18572,6 +18624,7 @@ function abrirFichaLote(tq){
             '<option value="">— Selecione —</option>'+
             '<option value="Coletar fermento">🧪 Coletar fermento</option>'+
             '<option value="Purgar fermento">🗑 Purgar fermento</option>'+
+            '<option value="Passado direto para outro tanque">🔁 Passado direto para outro tanque</option>'+
           '</select>'+
         '</div>'+
       '</div>'+

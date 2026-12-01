@@ -44,6 +44,24 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.0 — 01/12/2026
+
+**🔁 Fermento passado direto de tanque para tanque**
+
+- Inoculação › Origem do fermento: novo grupo "🔁 Direto do tanque" com os tanques
+  que têm lote ativo (cepa, geração e estágio; mesma cepa da receita primeiro) e
+  "Lotes recentes (já zerados)". A geração vem sozinha (+1). Se o lote de origem
+  não tem geração registrada, o app pergunta uma vez e grava nele também
+- Ao escolher, o lote de origem fica marcado: destino "🔁 Passado direto para
+  outro tanque" (novo destino na Coleta de fermento), para qual lote e quando —
+  aparece no 🧬 Fermentos e no dossiê; não cobra coleta que não acontece
+- Avisos de limite de gerações e de cepa diferente valem também aqui (sem o de
+  "dias guardado")
+- "♻️ Coleta guardada" continua para quando o fermento for coletado e guardado
+- `POST /api/ficha {acao:"fermentoPassado", lote, para, geracao}`
+
+---
+
 ## 3.22.1 — 01/12/2026
 
 - 📅 Linha do tempo dos tanques: filtro por período (De / Até + atalhos "Próximas

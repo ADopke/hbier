@@ -53,6 +53,7 @@ export default protegido(async function(req, res) {
         lote, estilo: f.cabecalho?.estilo || "", tanque: f.cabecalho?.tanque || "", status: f.meta?.status || "",
         cepa: fe.cepa || cepaRec[f.cabecalho?.receitaId] || "",
         geracao: fe.geracao != null && fe.geracao !== "" ? Number(fe.geracao) : num(lev.geracao),
+        passadoPara: Array.isArray(col.passadoPara) ? col.passadoPara : [],
         origem: fe.origem || "", origemLote: fe.origemLote || "", fornecedorLote: fe.fornecedorLote || "",
         inoculadoEm: lev.data || "",
         acidoJust: (f.bateladas || []).map((b, bi) => (b && b.acido && b.acido.just) ? { bat: bi + 1, ...b.acido.just } : null).filter(Boolean),
@@ -64,6 +65,29 @@ export default protegido(async function(req, res) {
     lotes.forEach((l) => { l.usadoEm = usos[l.lote] || []; });
     const cfg = { limites: { "W-34/70": 18, "London ESB": 8, "Lona": 1 }, diasMax: 15, ...((await ler("fermentos:cfg")) || {}) };
     return res.json({ ok: true, lotes, cfg });
+  }
+  /* ── v3.23.0: fermento passado direto de tanque para tanque — marca no lote de origem ── */
+  if (req.method === "POST" && corpo(req).acao === "fermentoPassado") {
+    const d = corpo(req), lote = String(d.lote || "").trim(), para = String(d.para || "").trim();
+    if (!lote || !para) return erro(res, 400, "lote e para obrigatórios.");
+    const f = (await ler(`ficha:${lote}`)) || { cabecalho: { lote } };
+    const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const col = f.coleta || {};
+    const passados = Array.isArray(col.passadoPara) ? col.passadoPara.filter((x) => x !== para) : [];
+    if (d.remover) {   // escolha trocada na ficha do lote novo: desfaz a marca
+      f.coleta = { ...col, passadoPara: passados };
+      if (!passados.length && /passado/i.test(col.destino || "")) { f.coleta.destino = ""; delete f.coleta.passadoEm; }
+    } else {
+      passados.push(para);
+      f.coleta = { ...col, destino: "Passado direto para outro tanque", dataPrevista: col.dataPrevista || hoje, passadoPara: passados, passadoEm: col.passadoEm || hoje };
+    }
+    const g = Number(d.geracao);
+    if (g > 0 && !(f.fermento && Number(f.fermento.geracao) > 0)) f.fermento = { ...(f.fermento || {}), geracao: String(Math.round(g)) };
+    f.meta = { ...(f.meta || {}), versao: ((f.meta && f.meta.versao) || 0) + 1, salvoPor: usuario.login, salvoEm: new Date().toISOString() };
+    await gravar(`ficha:${lote}`, f);
+    const idx = (await ler("fichas:index")) || [];
+    if (!idx.includes(lote)) { idx.unshift(lote); await gravar("fichas:index", idx); }
+    return res.json({ ok: true });
   }
   if (req.method === "POST" && corpo(req).acao === "fermentosCfg") {
     if (!["admin", "gestor"].includes(usuario.papel)) return erro(res, 403, "Apenas admin ou gestor.");
