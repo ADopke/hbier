@@ -450,6 +450,16 @@ export default protegido(async function handler(req, res) {
           const t = new Date(String(ult).length <= 16 ? ult + ":00-03:00" : ult).getTime();
           return { em: ult, horas: isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 3600000)) : null };
         })(),
+        // v3.22.0 — série para o mini gráfico do card: densidade (fermentação) e temperatura real
+        serie: (function () {
+          if (!ref || !ref.lote || brassHoje) return null;
+          const f = fichasAtivas[ref.lote] || null; if (!f) return null;
+          const num = (x) => { const n = parseFloat(String(x == null ? "" : x).replace(",", ".")); return isFinite(n) ? n : null; };
+          const pts = [];
+          (f.fermLog || []).forEach((r) => { const v = Array.isArray(r) ? r : (r && r.vals) || []; if (v[0] && String(v[7] || v[6] || "").indexOf("PURGA") < 0) pts.push({ t: v[0], sg: num(v[1]), temp: num(v[3]), f: "f" }); });
+          (f.maturLog || []).forEach((r) => { const v = Array.isArray(r) ? r : (r && r.vals) || []; if (v[0]) pts.push({ t: v[0], sg: null, temp: num(v[2]), f: "m" }); });
+          return pts.filter((p) => p.sg != null || p.temp != null).sort((a, b) => String(a.t).localeCompare(String(b.t))).slice(-24);
+        })(),
         // Adições obrigatórias do lote (Clearmax Pro, Clearmax L, levedura) — lidas da Ficha de Produção
         adicoes: (function () {
           if (!ref || !ref.lote || brassHoje) return null;

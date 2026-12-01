@@ -105,6 +105,11 @@ export default protegido(async function (req, res) {
   }
 
   const u = await usuarioLogado(req);
+  /* ── v3.22.0: última alteração no banco (as telas consultam a cada ~25 s) ── */
+  if (req.method === "GET" && req.query.rev) {
+    if (!u) return erro(res, 401, "Sessão expirada.");
+    return res.json({ ok: true, rev: (await ler("_rev")) || { t: 0 } });
+  }
   if (req.method === "GET" && req.query.vapid) {
     const k = await vapid();
     return res.json({ ok: true, chave: k.publicKey });

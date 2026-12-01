@@ -2724,6 +2724,14 @@ table.fp-data td .fp-audit-badge{display:block;font-size:9px;margin:1px 0 0;padd
     <!-- ---------- ABA STATUS DOS TANQUES ---------- -->
     <div id="painelTanques" hidden>
       <!-- Busca de lotes encerrados -->
+      <section id="secLinhaTempo" style="margin-top:0">
+        <div class="sec-head" style="flex-wrap:wrap;gap:8px;cursor:pointer" id="ltCabecalho">
+          <span class="sec-title">📅 Linha do tempo dos tanques</span>
+          <span style="font-size:.8rem;color:var(--muted);margin-left:auto">ocupação e brassagens previstas — próximas semanas</span>
+          <span id="ltChevron" style="font-size:.9rem;color:var(--muted);transition:transform .2s">▼</span>
+        </div>
+        <div id="ltConteudo" hidden style="padding:0 14px 14px;overflow-x:auto"></div>
+      </section>
       <section id="secaoBuscaLotes" style="margin-top:0">
         <div class="sec-head" style="flex-wrap:wrap;gap:8px;cursor:pointer" id="buscaLotesCabecalho">
           <span class="sec-title">🔍 Busca de Lotes</span>
@@ -4076,7 +4084,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.21.3";
+var VERSAO = "3.22.0";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -4299,6 +4307,7 @@ document.addEventListener("visibilitychange", function(){ if (document.visibilit
 
 async function api(rota, opcoes){
   var conf = Object.assign({headers:{"Content-Type":"application/json"}}, opcoes||{});
+  if (conf.method && conf.method !== "GET") window._ultimaEscritaPropria = Date.now();
   if (conf.body && typeof conf.body !== "string") conf.body = JSON.stringify(conf.body);
   var r;
   try { r = await fetch(rota, conf); }
@@ -11944,7 +11953,27 @@ async function leiturasCarregar(){
       return;
     }
     var html = "<div style='display:flex;flex-direction:column;gap:16px'>";
-    tanques.forEach(function(t){
+    tanques.forEach(function(t){ html += _leitCardHtml(t); });
+    html += "</div>";
+    el.innerHTML = html;
+    // Wiring dos botões via addEventListener (não onclick inline — código dentro do IIFE)
+    el.querySelectorAll(".leit-salvar-btn").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        leiturasSalvar(btn.dataset.leitTq, btn.dataset.leitLote, btn.dataset.leitTipo);
+      });
+    });
+    el.querySelectorAll(".leit-purga-btn").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        leiturasRegistrarPurga(btn.dataset.leitTq, btn.dataset.leitLote);
+      });
+    });
+  } catch(e){
+    el.innerHTML = "<div style='color:var(--danger)'>Erro ao carregar tanques: "+esc(String(e))+"</div>";
+  }
+}
+
+function _leitCardHtml(t){
+  var html = "";
       var isMatur = t.estagio === "maturando" || t.estagio === "critico" || t.estagio === "pronto";
       var isPronto = t.estagio === "pronto";
       var icone   = isPronto ? "✅" : (isMatur ? "🧊" : "🍺");
@@ -12006,25 +12035,8 @@ async function leiturasCarregar(){
           "<button class='btn leit-purga-btn' style='margin-top:6px;width:100%;background:#6B7280;border-color:#6B7280' data-leit-tq='"+esc(t.id)+"' data-leit-lote='"+esc(t.lote||"")+"'>🔽 Registrar Purga</button>" +
         "</div>";
       }
-    });
-    html += "</div>";
-    el.innerHTML = html;
-    // Wiring dos botões via addEventListener (não onclick inline — código dentro do IIFE)
-    el.querySelectorAll(".leit-salvar-btn").forEach(function(btn){
-      btn.addEventListener("click", function(){
-        leiturasSalvar(btn.dataset.leitTq, btn.dataset.leitLote, btn.dataset.leitTipo);
-      });
-    });
-    el.querySelectorAll(".leit-purga-btn").forEach(function(btn){
-      btn.addEventListener("click", function(){
-        leiturasRegistrarPurga(btn.dataset.leitTq, btn.dataset.leitLote);
-      });
-    });
-  } catch(e){
-    el.innerHTML = "<div style='color:var(--danger)'>Erro ao carregar tanques: "+esc(String(e))+"</div>";
-  }
+  return html;
 }
-
 function leiturasDtNow(){
   var d = new Date();
   var pad = function(n){ return String(n).padStart(2,"0"); };
@@ -12170,6 +12182,7 @@ async function leiturasSalvar(tqId, lote, tipo){
     var saveRes = await api("/api/ficha", {method:"POST", body:{lote:lote, dados:ficha, versaoEsperada:versaoLida}});
     console.log("[leituras] salvo:", saveRes);
     if (!autoMatur) toast("✅ Leitura salva — lote "+lote, "ok");
+    var _leitOk = true;
 
     // limpar campos numéricos (mantém data/hora)
     ["leit_ts_","leit_tr_","leit_kgf_","leit_ph_","leit_obs_","leit_sg_","leit_co2_"].forEach(function(p){
@@ -12189,9 +12202,11 @@ async function leiturasSalvar(tqId, lote, tipo){
     }
   }
   if (btn){ btn.disabled = false; btn.textContent = txtOrig; }
+  return typeof _leitOk !== "undefined" && _leitOk;
 }
 
 async function carregarTanques(){
+  setTimeout(function(){ try{ if ($("ltConteudo") && !$("ltConteudo").hidden) _ltRender(); }catch(e){} }, 1500);
   await _carregarCfgPlan();
   $("tanquesLista").innerHTML = "<div class='vazio'>Carregando…</div>";
   try{
@@ -12595,6 +12610,14 @@ async function carregarTanques(){
               "</div>"+
               "</div>";
           }
+        }
+        // ── v3.22.0: mini gráfico + "＋ Leitura" ─────────────────
+        if (tq.lote && ["fermentando","maturando","critico","pronto"].indexOf(tq.estagio) >= 0){
+          presenteConteudo += _sparkTanque(tq) +
+            "<button type='button' data-tq-leitura='"+esc(tq.id)+"' "+
+              "style='display:block;width:100%;margin-top:6px;background:#fff;border:1.5px solid #2563EB;border-radius:6px;"+
+              "padding:4px 0;font-size:.74rem;color:#1D4ED8;cursor:pointer;font-weight:800;font-family:\"Barlow Condensed\",sans-serif;letter-spacing:.04em'>"+
+              "＋ Leitura</button>";
         }
         // ── Botão Ficha no bloco Agora ────────────────────────────
         if (tq.lote) {
@@ -16147,6 +16170,251 @@ function _barrasBateladas(bc){
 }
 
 
+
+/* ==================================================================
+   v3.22.0 — APP MAIS DINÂMICO
+   1) atualização ao vivo · 4) cronômetros da batelada · 5) leitura rápida
+   6) mini gráfico no card · 7) linha do tempo dos tanques
+   ================================================================== */
+
+/* ── 1) Atualização ao vivo ── */
+var _revVista = 0, _revPendente = false;
+function _abaAtiva(){ var b = document.querySelector(".abas button.ativa"); return b ? b.dataset.aba : ""; }
+function _telaOcupada(){
+  if (document.hidden) return true;
+  var abertos = Array.prototype.some.call(document.querySelectorAll("[id^='modal']"), function(m){ return !m.hidden && m.offsetParent !== null; });
+  if (abertos || document.getElementById("waModal") || document.getElementById("dossieLote") || document.getElementById("purgaTela") || document.getElementById("leitRapidaModal")) return true;
+  var a = document.activeElement;
+  return !!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== "button");
+}
+function _revRotulo(k){
+  k = String(k||"");
+  if (k.indexOf("ficha:") === 0) return "Ficha "+k.slice(6);
+  if (k.indexOf("prog") === 0) return "Programação";
+  if (k.indexOf("tanques") === 0) return "Tanques";
+  if (k.indexOf("limpeza") === 0) return "Limpeza";
+  if (k.indexOf("purga") === 0) return "Purga";
+  if (k.indexOf("receita") === 0) return "Receitas";
+  return "Dados";
+}
+async function _revChecar(){
+  if (typeof sessao === "undefined" || !sessao) return;
+  if (document.hidden) return;
+  var r; try{ r = await api("/api/avisos?rev=1"); }catch(e){ return; }
+  var t = (r.rev && r.rev.t) || 0;
+  if (!_revVista){ _revVista = t; return; }
+  if (t > _revVista){ _revVista = t; _revPendente = { k: r.rev.k, proprio: Date.now() - (window._ultimaEscritaPropria||0) < 10000 }; }
+  if (!_revPendente || _telaOcupada()) return;
+  var p = _revPendente; _revPendente = false;
+  var aba = _abaAtiva(), feito = true;
+  try{
+    if (aba === "tanques") carregarTanques();
+    else if (aba === "prog") carregarProg();
+    else if (aba === "limpeza") carregarLimpezaHoje();
+    else if (aba === "leituras") leiturasCarregar();
+    else if (aba === "painel") carregarPainelGestor();
+    else feito = false;
+  }catch(e){ feito = false; }
+  if (feito && !p.proprio) toast("🔄 "+_revRotulo(p.k)+" atualizado por outra pessoa — tela recarregada.","ok");
+}
+setInterval(_revChecar, 25000);
+document.addEventListener("visibilitychange", function(){ if (!document.hidden) setTimeout(_revChecar, 800); });
+
+/* ── 6) Mini gráfico no card do tanque ── */
+function _sparkTanque(tq){
+  var pts = (tq.serie || []).filter(function(p){ return p.temp != null || p.sg != null; });
+  if (pts.length < 2) return "";
+  var W = 150, H = 38, n = pts.length;
+  var linha = function(campo, cor, min, max){
+    var vals = pts.map(function(p){ return p[campo]; });
+    var ok = vals.filter(function(v){ return v != null; }); if (ok.length < 2) return "";
+    var lo = min != null ? Math.min(min, Math.min.apply(null, ok)) : Math.min.apply(null, ok), hi = max != null ? Math.max(max, Math.max.apply(null, ok)) : Math.max.apply(null, ok);
+    if (hi - lo < 1e-6) hi = lo + 1;
+    var d = "", ini = true;
+    vals.forEach(function(v, i){
+      if (v == null) return;
+      var x = (i/(n-1))*(W-4)+2, y = H-3-((v-lo)/(hi-lo))*(H-8);
+      d += (ini ? "M" : "L")+x.toFixed(1)+" "+y.toFixed(1)+" "; ini = false;
+    });
+    return "<path d='"+d+"' fill='none' stroke='"+cor+"' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/>";
+  };
+  var ult = pts[pts.length-1], ultSg = null;
+  for (var i = pts.length-1; i >= 0; i--){ if (pts[i].sg != null){ ultSg = pts[i].sg; break; } }
+  return "<div style='margin-top:6px;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.08);border-radius:6px;padding:3px 5px'>"+
+    "<svg viewBox='0 0 "+W+" "+H+"' width='100%' height='"+H+"' preserveAspectRatio='none' role='img' aria-label='Leituras recentes'>"+
+      linha("temp", "#2563EB", 0, 25)+linha("sg", "#D97706")+"</svg>"+
+    "<div style='display:flex;justify-content:space-between;font-size:.62rem;font-weight:700'>"+
+      "<span style='color:#2563EB'>🌡 "+(ult.temp != null ? String(ult.temp).replace(".", ",")+"°C" : "—")+"</span>"+
+      (ultSg != null ? "<span style='color:#B45309'>SG "+ultSg.toFixed(3)+"</span>" : "")+
+      "<span style='color:#6B7280'>"+n+" leituras</span></div></div>";
+}
+
+/* ── 5) Leitura rápida pelo card do tanque ── */
+document.addEventListener("click", function(ev){
+  var b = ev.target && ev.target.closest && ev.target.closest("[data-tq-leitura]"); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  var t = (_dadosTanques||[]).find(function(x){ return x.id === b.dataset.tqLeitura; }); if (!t) return;
+  var lc = document.getElementById("leiturasConteudo"); if (lc) lc.innerHTML = "";   // evita campos com o mesmo id na aba Leituras
+  var m = document.createElement("div"); m.id = "leitRapidaModal";
+  m.style.cssText = "position:fixed;inset:0;z-index:9990;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px";
+  m.innerHTML = "<div style='background:#fff;color:#111;border-radius:12px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:10px 12px'>"+
+    "<div style='display:flex;align-items:center;margin-bottom:6px'><b style='flex:1'>＋ Leitura rápida — "+esc(t.nome)+"</b><button type='button' class='btn mini secundario' id='leitRapidaFechar'>✕</button></div>"+
+    _leitCardHtml(t)+"</div>";
+  document.body.appendChild(m);
+  var fechar = function(){ m.remove(); };
+  m.querySelector("#leitRapidaFechar").onclick = fechar;
+  m.addEventListener("click", function(e2){ if (e2.target === m) fechar(); });
+  var sv = m.querySelector(".leit-salvar-btn");
+  if (sv) sv.addEventListener("click", async function(){
+    var ok = await leiturasSalvar(sv.dataset.leitTq, sv.dataset.leitLote, sv.dataset.leitTipo);
+    if (ok){ fechar(); carregarTanques(); }
+  });
+  var pg = m.querySelector(".leit-purga-btn");
+  if (pg) pg.addEventListener("click", async function(){ await leiturasRegistrarPurga(pg.dataset.leitTq, pg.dataset.leitLote); fechar(); carregarTanques(); });
+  var foco = m.querySelector("input[id^='leit_sg_'],input[id^='leit_tr_']"); if (foco) setTimeout(function(){ foco.focus(); }, 60);
+}, true);
+
+/* ── 4) Cronômetros da batelada (mostura e fervura, com aviso de lúpulo) ── */
+var _cronoTimer = null, _cronoDisparados = {};
+function _batCampo(card, rotulo){
+  var achado = null;
+  card.querySelectorAll(".fp-field").forEach(function(f){
+    if (achado) return; var lb = f.querySelector("label"), inp = f.querySelector("input");
+    if (lb && inp && (lb.textContent||"").trim().indexOf(rotulo) === 0) achado = inp;
+  });
+  return achado;
+}
+function _horaHoje(hhmm){
+  var m = /^(\d{1,2}):(\d{2})/.exec(hhmm||""); if (!m) return null;
+  var d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
+  if (d.getTime() - Date.now() > 8*3600000) d.setDate(d.getDate()-1);   // virou o dia
+  return d.getTime();
+}
+function _fmtRest(ms){
+  var neg = ms < 0; ms = Math.abs(ms);
+  var mi = Math.floor(ms/60000), se = Math.floor((ms%60000)/1000);
+  return (neg ? "+" : "")+(mi >= 60 ? Math.floor(mi/60)+"h"+("0"+(mi%60)).slice(-2) : mi)+":"+("0"+se).slice(-2);
+}
+function _bip(){
+  try{
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, .35, .7].forEach(function(t0){ var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(.25, ctx.currentTime+t0); o.start(ctx.currentTime+t0); o.stop(ctx.currentTime+t0+.22); });
+  }catch(e){}
+  try{ navigator.vibrate && navigator.vibrate([300,150,300,150,300]); }catch(e){}
+}
+function _cronoEventos(card){
+  var ev = [], agora = Date.now();
+  var arr = _batCampo(card, "Hora arriada do malte"), ferv = _batCampo(card, "Início da fervura"), whirl = _batCampo(card, "Acion. whirlpool");
+  var tFerv = ferv && _horaHoje(ferv.value), tWhirl = whirl && _horaHoje(whirl.value);
+  if (tFerv && !tWhirl){
+    var dur = parseFloat(((document.getElementById("fps-ferv-tempo")||{}).value||"").replace(",", ".")) || 60;
+    var fim = tFerv + dur*60000;
+    var lup = document.getElementById("fp-tbl-lup");
+    if (lup) lup.querySelectorAll("tbody tr").forEach(function(tr){
+      var c = tr.querySelectorAll("input"); var nome = (c[0]||{}).value, uso = ((c[2]||{}).value||"").toLowerCase(), tempo = parseFloat(((c[3]||{}).value||"").replace(",", ".")), g = (c[4]||{}).value;
+      if (!nome || isNaN(tempo)) return;
+      if (uso && !/ferv|boil|amarg/.test(uso)) return;
+      var t = fim - Math.min(dur, tempo)*60000;
+      ev.push({ t: t, txt: "🌿 "+nome+(g ? " "+g+" g" : "")+" ("+tempo+" min)", tipo: "lup" });
+    });
+    ev.push({ t: fim, txt: "🔥 Fim da fervura ("+dur+" min)", tipo: "fim" });
+    return { fase: "Fervura", ev: ev.sort(function(a,b){ return a.t - b.t; }) };
+  }
+  var tArr = arr && _horaHoje(arr.value);
+  if (tArr && !tFerv){
+    var t = tArr;
+    fp_lerPerfilMash().forEach(function(e){
+      var r = parseFloat(String(e.rampaAlvo||"").replace(",", ".")) || 0, d = parseFloat(String(e.tempoAlvo||"").replace(",", ".")) || 0;
+      if (!r && !d) return;
+      t += r*60000; var ini = t; t += d*60000;
+      ev.push({ t: ini, txt: "🌡 "+e.nome+" — atingir "+(e.tempAlvo||"?")+" °C", tipo: "rampa" });
+      ev.push({ t: t, txt: "⏭ Fim de "+e.nome+" ("+d+" min)", tipo: "fimEtapa" });
+    });
+    if (ev.length) return { fase: "Mostura", ev: ev };
+  }
+  return null;
+}
+function _cronoTick(){
+  var app = document.getElementById("fp-app");
+  if (!app || $("modalFicha").hidden){ clearInterval(_cronoTimer); _cronoTimer = null; return; }
+  var lote = app.dataset.fpLote || "";
+  app.querySelectorAll(".fp-bat-card").forEach(function(card, idx){
+    var box = card.querySelector(".fp-crono");
+    var c = _cronoEventos(card);
+    if (!c){ if (box) box.remove(); return; }
+    if (!box){
+      box = document.createElement("div"); box.className = "fp-crono";
+      box.style.cssText = "margin:6px 0 8px;border:2px solid #7C3AED;border-radius:9px;padding:6px 9px;background:#F5F3FF;color:#3B0764";
+      var alvo = card.querySelector(".fp-bat-header") || card.firstChild; card.insertBefore(box, alvo ? alvo.nextSibling : card.firstChild);
+    }
+    var agora = Date.now(), prox = c.ev.find(function(e){ return e.t > agora; });
+    c.ev.forEach(function(e){
+      var k = lote+"|"+idx+"|"+e.txt+"|"+e.t;
+      if (e.t <= agora && agora - e.t < 90000 && !_cronoDisparados[k]){ _cronoDisparados[k] = 1; _bip(); toast("⏰ Batelada "+(idx+1)+": "+e.txt, "aviso"); }
+    });
+    box.innerHTML = "<div style='display:flex;align-items:baseline;gap:8px;flex-wrap:wrap'><b>⏱ "+c.fase+"</b>"+
+      (prox ? "<span style='font-size:1.25rem;font-weight:900;font-variant-numeric:tabular-nums'>"+_fmtRest(prox.t - agora)+"</span><span style='font-size:.78rem'>até "+esc(prox.txt)+"</span>"
+            : "<span style='font-weight:800;color:#15803D'>✓ tudo concluído</span>")+"</div>"+
+      "<div style='font-size:.72rem;margin-top:3px;line-height:1.5'>"+c.ev.map(function(e){
+        var feito = e.t <= agora, hh = new Date(e.t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+        return "<div style='"+(feito ? "opacity:.55;text-decoration:line-through" : (e === prox ? "font-weight:800" : ""))+"'>"+hh+" · "+esc(e.txt)+"</div>";
+      }).join("")+"</div>";
+  });
+}
+function fp_cronoIniciar(){ if (!_cronoTimer) _cronoTimer = setInterval(_cronoTick, 1000); setTimeout(_cronoTick, 300); }
+
+/* ── 7) Linha do tempo dos tanques ── */
+function _ltRender(){
+  var box = $("ltConteudo"); if (!box) return;
+  var tqs = _dadosTanques || [], ciclo = (typeof DIAS_CRITICO !== "undefined" && DIAS_CRITICO) || 15;
+  var hoje = new Date(_hojeISO()+"T12:00:00"), ini = new Date(hoje); ini.setDate(ini.getDate()-7);
+  var DIAS = 42, larg = 22;
+  var idx = function(iso){ return Math.round((new Date(String(iso).slice(0,10)+"T12:00:00") - ini)/86400000); };
+  var cab = "", fds = [];
+  for (var i = 0; i < DIAS; i++){
+    var d = new Date(ini); d.setDate(d.getDate()+i);
+    var sab = d.getDay() === 0 || d.getDay() === 6, eHoje = i === 7;
+    fds.push(sab);
+    cab += "<div style='width:"+larg+"px;flex-shrink:0;text-align:center;font-size:.58rem;line-height:1.1;"+(eHoje?"font-weight:900;color:#DC2626":sab?"color:#9CA3AF":"color:#6B7280")+"'>"+
+      ["D","S","T","Q","Q","S","S"][d.getDay()]+"<br>"+d.getDate()+"</div>";
+  }
+  var COR = { fermentando:"#F59E0B", maturando:"#3B82F6", critico:"#DC2626", pronto:"#16A34A", brassagem:"#EA580C", envasando:"#0EA5E9" };
+  var barra = function(de, ate, cor, txt, tracejado){
+    var a = Math.max(0, idx(de)), b = Math.min(DIAS-1, idx(ate)); if (b < 0 || a > DIAS-1 || b < a) return "";
+    return "<div title='"+esc(txt)+"' style='position:absolute;top:3px;height:20px;left:"+(a*larg)+"px;width:"+((b-a+1)*larg-2)+"px;border-radius:5px;"+
+      (tracejado ? "border:2px dashed "+cor+";background:"+cor+"22;color:"+cor : "background:"+cor+";color:#fff")+
+      ";font-size:.62rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 5px;box-sizing:border-box'>"+esc(txt)+"</div>";
+  };
+  var linhas = tqs.map(function(t){
+    var bars = "";
+    if (t.lote && t.estagio !== "livre" && t.estagio !== "planejado"){
+      var de = t.brassadoEm ? String(t.brassadoEm).slice(0,10) : _hojeISO();
+      var fimD = new Date(de+"T12:00:00"); fimD.setDate(fimD.getDate()+ciclo-1);
+      var fimISO = fimD.toISOString().slice(0,10); if (fimISO < _hojeISO()) fimISO = _hojeISO();
+      bars += barra(de, fimISO, COR[t.estagio] || "#6B7280", t.lote+" · "+(t.estagioLabel||t.estagio));
+    }
+    (t.proximasBrassagens||[]).forEach(function(b){
+      if (!b.dataISO) return;
+      var f = new Date(b.dataISO+"T12:00:00"); f.setDate(f.getDate()+ciclo-1);
+      bars += barra(b.dataISO, f.toISOString().slice(0,10), "#7C3AED", "📅 "+(b.lote||b.estilo||"brassagem prevista"), true);
+    });
+    var fundo = fds.map(function(sab, i){ return "<div style='position:absolute;top:0;bottom:0;left:"+(i*larg)+"px;width:"+larg+"px;"+(i===7?"background:rgba(220,38,38,.10);":sab?"background:rgba(0,0,0,.035);":"")+"'></div>"; }).join("");
+    return "<div style='display:flex;align-items:center;border-top:1px solid var(--linha,#eee)'>"+
+      "<div style='width:56px;flex-shrink:0;font-weight:800;font-size:.78rem'>"+esc(t.nome)+"<div style='font-size:.6rem;color:var(--muted);font-weight:600'>"+fmtNum(t.capacidade||0)+" L</div></div>"+
+      "<div style='position:relative;height:28px;width:"+(DIAS*larg)+"px;flex-shrink:0'>"+fundo+bars+"</div></div>";
+  }).join("");
+  box.innerHTML = "<div style='font-size:.7rem;color:var(--muted);margin:2px 0 6px'>Barras cheias = lote no tanque (fim estimado pelo ciclo de "+ciclo+" dias) · tracejado roxo = brassagem prevista · coluna vermelha = hoje. "+
+      "<span style='color:#F59E0B'>■</span> fermentando <span style='color:#3B82F6'>■</span> maturando <span style='color:#16A34A'>■</span> pronto <span style='color:#DC2626'>■</span> atenção</div>"+
+    "<div style='display:inline-block;min-width:100%'><div style='display:flex'><div style='width:56px;flex-shrink:0'></div><div style='display:flex'>"+cab+"</div></div>"+linhas+"</div>";
+}
+document.addEventListener("click", function(ev){
+  var h = ev.target && ev.target.closest && ev.target.closest("#ltCabecalho"); if (!h) return;
+  var c = $("ltConteudo"), ab = c.hidden;
+  c.hidden = !ab; $("ltChevron").style.transform = ab ? "rotate(180deg)" : "";
+  if (ab) _ltRender();
+});
+
 /* ==================================================================
    🧹 Limpezas de hoje (v3.21.0): o que é de cada um hoje, atrasadas e próximas,
    com "como limpar" e "✅ Feito" em um toque
@@ -16394,6 +16662,7 @@ async function fp_levPreencherOrigens(){
   var salvo = window._fpFermSalvo || null;
   var r; try{ r = await _fermCarregar(); }catch(e){ return; }
   var cepa = (document.getElementById("fpl-cepa")||{}).value || "";
+  r.lotes = r.lotes || []; r.cfg = r.cfg || { limites:{}, diasMax:15 };
   var disp = r.lotes.filter(function(l){
     return l.lote !== meuLote && l.coleta.realizada && /colet/i.test(l.coleta.destino || "Coletar") && l.geracao;
   }).sort(function(a,b){ return String(b.coleta.em).localeCompare(String(a.coleta.em)); });
@@ -18416,6 +18685,7 @@ function abrirFichaLote(tq){
   $("modalFicha").hidden = false;
   fp_iniciarPresenca(lote);
   setTimeout(function(){ try{ fp_levPreencherOrigens(); }catch(e){} }, 1300);
+  try{ fp_cronoIniciar(); }catch(e){}
 
   /* — popula select de receitas na ficha — */
   rec_initFichaSelect();

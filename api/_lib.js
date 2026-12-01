@@ -55,7 +55,12 @@ export async function ler(chave) {
 }
 
 export async function gravar(chave, valor) {
-  return redis(["SET", `${PREFIXO}:${chave}`, JSON.stringify(valor)]);
+  const r = await redis(["SET", `${PREFIXO}:${chave}`, JSON.stringify(valor)]);
+  // v3.22.0 — marca de "algo mudou" para as telas se atualizarem sozinhas (ignora chaves técnicas)
+  if (!/^(_rev|presenca:|lock:|backup:|errlog|push:|avisos:enviado|sessao|sess:)/.test(chave)) {
+    try { await redis(["SET", `${PREFIXO}:_rev`, JSON.stringify({ t: Date.now(), k: String(chave).slice(0, 80) })]); } catch (e) {}
+  }
+  return r;
 }
 
 /** Trava curta (uma gravação por vez na mesma chave). Espera até `esperaMs` pela vez. */

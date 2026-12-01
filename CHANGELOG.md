@@ -44,6 +44,30 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.22.0 — 01/12/2026
+
+**App mais dinâmico**
+
+- 🔄 Atualização ao vivo: a cada 25 s o app confere se alguém mudou algo; se sim,
+  recarrega sozinho a aba aberta (Tanques, Programação, Limpeza, Leituras, Painel)
+  e avisa "🔄 Programação atualizado por outra pessoa". Não recarrega com ficha ou
+  janela aberta nem com alguém digitando (espera terminar). Servidor grava a marca
+  `_rev` a cada gravação; `GET /api/avisos?rev=1`
+- ⏱ Cronômetros na batelada (ficha): com "Hora arriada" preenchida, mostra os
+  degraus da mostura (rampa + tempo da receita) com contagem regressiva; com
+  "Início da fervura", mostra a hora de cada lúpulo de fervura (tempo da receita
+  antes do fim) e o fim da fervura (tempo da ficha, padrão 60 min). Na hora:
+  bipe, vibração e aviso "⏰ Batelada 2: 🌿 Saaz 80 g". Some quando o whirlpool é marcado
+- ＋ Leitura no card do tanque (fermentando/maturando/pronto): abre o mesmo
+  formulário da aba Leituras numa janela, com as mesmas regras
+- 📈 Mini gráfico no card: temperatura (azul) e densidade (laranja) das últimas
+  leituras, com o último valor
+- 📅 Linha do tempo dos tanques (aba Tanques, recolhível): 6 semanas (1 para
+  trás), barra do lote atual pela cor do estágio até o fim estimado pelo ciclo, e
+  brassagens previstas tracejadas em roxo; hoje em vermelho
+
+---
+
 ## 3.21.3 — 01/12/2026
 
 - Nova/Editar Brassagem: "Estilo" virou lista de seleção com os estilos das receitas cadastradas
