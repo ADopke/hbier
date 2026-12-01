@@ -3718,11 +3718,11 @@ table.fp-data td .fp-audit-badge{display:block;font-size:9px;margin:1px 0 0;padd
       <div style="padding:16px;display:flex;flex-direction:column;gap:12px">
         <div>
           <label style="font-size:.8rem;font-weight:600;color:var(--verde);display:block;margin-bottom:4px">Estilo *</label>
-          <input type="text" id="brassEstilo" list="dlEstilosReceita" autocomplete="off" placeholder="Escolha o estilo das receitas&hellip;"
-            style="width:100%;padding:9px;border:1.5px solid var(--linha);border-radius:8px;font-size:.9rem"
-            oninput="if(!document.getElementById('brassLote')._editadoManual && window._sugerirLote) window._sugerirLote()"
-            onfocus="_carregarDatalistEstilos()">
-          <datalist id="dlEstilosReceita"></datalist>
+          <select id="brassEstilo"
+            style="width:100%;padding:9px;border:1.5px solid var(--linha);border-radius:8px;font-size:.9rem;background:#fff"
+            onchange="if(!document.getElementById('brassLote')._editadoManual && window._sugerirLote) window._sugerirLote()">
+            <option value="">Carregando estilos…</option>
+          </select>
         </div>
         <div>
           <label style="font-size:.8rem;font-weight:600;color:var(--verde);display:block;margin-bottom:4px">Tanque destino</label>
@@ -4076,7 +4076,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.21.2";
+var VERSAO = "3.21.3";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -7730,6 +7730,27 @@ function _planejarMes(p){
 }
 
 // ── Estilos oficiais = estilos das receitas cadastradas (sem repetir) ──
+/* v3.21.3 — estilo da brassagem é escolhido numa lista (estilos das receitas cadastradas) */
+function _brassEstiloSet(v, sincrono){
+  var sel = $("brassEstilo"); if (!sel) return;
+  sel.dataset.quer = v || "";
+  if (sincrono){ _brassEstiloOpcoes(sel, _estilosCache || []); return; }
+  _estilosReceitas().then(function(lst){ _brassEstiloOpcoes(sel, lst || []); });
+}
+function _brassEstiloOpcoes(sel, lst){
+  var quer = sel.dataset.quer || "", qk = _normTxt(quer), achou = null;
+  var html = "<option value=''>— Escolha o estilo —</option>" + lst.map(function(e){
+    if (qk && _normTxt(e.nome) === qk) achou = e.nome;
+    return "<option value='"+esc(e.nome)+"'>"+esc(e.nome)+(e.receitas>1 ? " ("+e.receitas+" receitas)" : "")+"</option>";
+  }).join("");
+  if (quer && !achou){
+    var can = _estiloCanonico(quer);
+    if (can) achou = can;
+    else html += "<option value='"+esc(quer)+"'>"+esc(quer)+" (sem receita)</option>";
+  }
+  sel.innerHTML = html;
+  sel.value = achou || quer || "";
+}
 async function _carregarDatalistEstilos(){
   var dl = document.getElementById("dlEstilosReceita"); if (!dl) return;
   var lst = await _estilosReceitas();
@@ -9123,7 +9144,7 @@ $("envFormato").addEventListener("change", _atualizarSugestaoEnvase);
 $("btnAddProg").addEventListener("click", function(){
   _brasseditando = null;
   $("brassFormTitulo").textContent = "\uD83C\uDF7A Nova Brassagem";
-  $("brassEstilo").value  = "";
+  _brassEstiloSet("");
   $("brassLote").value    = "";
   if($("brassLote")) $("brassLote")._editadoManual = false;
   $("brassObs").value     = "";
@@ -9145,7 +9166,7 @@ $("btnBrassSalvar").addEventListener("click", async function(){
     if (!["admin","gestor"].includes(sessao.papel) || !confirm("O estilo \""+_estDig+"\" não tem receita cadastrada.\n\nEstilos cadastrados: "+(_lst||"nenhum")+"\n\nSalvar mesmo assim? (os totais por estilo não vão juntar com os outros lotes)")){
       toast("Escolha um estilo da lista (receitas cadastradas).","erro"); $("brassEstilo").focus(); return;
     }
-  } else if (_estCan) { $("brassEstilo").value = _estCan; }
+  } else if (_estCan) { _brassEstiloSet(_estCan, true); }
   var estilo   = $("brassEstilo").value.trim();
   var brassTq  = $("brassTanque").value.trim();
   var brassLt  = $("brassLote").value.trim();
@@ -9411,7 +9432,7 @@ $("progLista").addEventListener("click", async function(ev){
     } else {
       _brasseditando = {id: it.id, semana};
       $("brassFormTitulo").textContent = "\uD83C\uDF7A Editar Brassagem";
-      $("brassEstilo").value   = it.estilo||"";
+      _brassEstiloSet(it.estilo||"");
       $("brassLote").value     = it.lote||"";
       if($("brassLote")) $("brassLote")._editadoManual = !!(it.lote);
       $("brassVolPrev").value  = it.volPrev||"";
@@ -11871,7 +11892,7 @@ async function irParaBrassagem(semana, id){
   // 4. Abre o modal preenchido diretamente (mesmo código do listener de editar)
   _brasseditando = {id: it.id, semana};
   $("brassFormTitulo").textContent = "🍺 Editar Brassagem";
-  $("brassEstilo").value   = it.estilo  || "";
+  _brassEstiloSet(it.estilo || "");
   $("brassLote").value     = it.lote    || "";
   if($("brassLote")) $("brassLote")._editadoManual = !!(it.lote);
   $("brassVolPrev").value  = it.volPrev || "";
@@ -13033,7 +13054,7 @@ async function carregarTanques(){
         setTimeout(function(){
           _brasseditando = null;
           $("brassFormTitulo").textContent = "🍺 Nova Brassagem";
-          $("brassEstilo").value  = "";
+          _brassEstiloSet("");
           $("brassLote").value    = "";
           if($("brassLote")) $("brassLote")._editadoManual = false;
           $("brassObs").value     = "";

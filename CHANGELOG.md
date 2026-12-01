@@ -44,6 +44,13 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.21.3 — 01/12/2026
+
+- Nova/Editar Brassagem: "Estilo" virou lista de seleção com os estilos das receitas cadastradas
+  (antes era campo de digitar). Brassagem antiga com estilo fora das receitas aparece como "(sem receita)"
+
+---
+
 ## 3.21.2 — 01/12/2026
 
 - Nova/Editar Brassagem: todos os tanques podem ser escolhidos, também pela
