@@ -1,8 +1,8 @@
-const VERSAO = "3.16.0";
+const VERSAO = "3.23.7";
 const CACHE  = "hbier-v" + VERSAO;
 
 // Lista de arquivos para pré-cache
-const ARQUIVOS = ["/", "/index.html", "/manifest.json", "/icon.svg"];
+const ARQUIVOS = ["/", "/index.html", "/manifest.json", "/icon.svg", "/favicon.ico", "/icon-192.png"];
 
 // INSTALL — pré-cacheia os arquivos estáticos
 self.addEventListener("install", function(ev){
