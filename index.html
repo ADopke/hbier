@@ -1600,17 +1600,19 @@ table.fp-data td .fp-audit-badge{display:block;font-size:9px;margin:1px 0 0;padd
           <button class="link-sair" id="btnSair">sair</button>
         </div>
       </div>
-      <div class="semana-nav">
+      <!-- v3.23.6: resumo do dia (substitui o checklist semanal antigo, que segue oculto) -->
+      <div id="resumoDia" style="margin:6px 0 8px"></div>
+      <div class="semana-nav" hidden style="display:none">
         <button id="prevSem" aria-label="Semana anterior">‹</button>
         <span class="semana-label" id="semanaLabel">—</span>
         <button id="nextSem" aria-label="Próxima semana">›</button>
         <span class="badge" id="badgeAtual" hidden>Semana atual</span>
       </div>
-      <div class="sub-nav" id="subNav">
+      <div class="sub-nav" id="subNav" style="display:none">
         <button class="btn-hoje-sem" id="voltarSemana" hidden>↩ semana atual</button>
         <button class="btn-ordem" id="btnOrdem" title="Alternar ordenação">A–Z</button>
       </div>
-      <div class="progresso">
+      <div class="progresso" style="display:none">
         <div class="barra"><i id="barraFill"></i></div>
         <span class="prog-txt" id="progTxt">—</span>
       </div>
@@ -4084,7 +4086,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.23.5";
+var VERSAO = "3.23.6";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -4412,6 +4414,7 @@ async function abrirApp(){
   $("abaPainel").hidden   = !["admin","gestor"].includes(sessao.papel);
   try{ _waConferirInicio(); }catch(e){}
   try{ _purgaIniciar(); }catch(e){}
+  setTimeout(function(){ carregarResumoDia().catch(function(){}); }, 600);
   // segunda-feira: confere insumos × estoque e avisa o gestor (rotina de compras)
   if (["admin","gestor"].includes(sessao.papel) && new Date().getDay() === 1){
     setTimeout(function(){
@@ -16185,6 +16188,67 @@ function _barrasBateladas(bc){
    6) mini gráfico no card · 7) linha do tempo dos tanques
    ================================================================== */
 
+
+/* ==================================================================
+   v3.23.6 — Resumo do dia no cabeçalho: brassagem (bateladas), envases,
+   limpezas e alertas; barra = andamento do dia; tocar leva à aba
+   ================================================================== */
+async function carregarResumoDia(){
+  var box = $("resumoDia"); if (!box || typeof sessao === "undefined" || !sessao) return;
+  var hoje = _hojeISO(), segISO = _waISO(segundaDe(new Date(hoje+"T12:00:00")));
+  var rs = await Promise.all([
+    api("/api/prog?semana="+segISO).catch(function(){ return {itens:[]}; }),
+    api("/api/tanques").catch(function(){ return {tanques:[]}; }),
+    api("/api/limpeza?hoje=1").catch(function(){ return {tarefas:[]}; }),
+    api("/api/avisos?purga=1").catch(function(){ return null; })
+  ]);
+  var itens = (rs[0].itens||[]).filter(function(it){ return _waDataItem(it, segISO) === hoje; });
+  var tqs = rs[1].tanques || [], limp = rs[2].tarefas || [], pu = rs[3];
+  var brs = itens.filter(function(i){ return i.tipo === "brassagem"; }), envs = itens.filter(function(i){ return i.tipo === "envase"; }), bars = itens.filter(function(i){ return i.tipo === "barril"; });
+  var chips = [], feito = 0, total = 0;
+  var chip = function(aba, txt, cor){ return "<button type='button' data-resumo-aba='"+aba+"' style='border:0;border-radius:20px;padding:4px 10px;font-size:.74rem;font-weight:800;cursor:pointer;background:"+cor+";color:#fff;white-space:nowrap'>"+txt+"</button>"; };
+  var LbR = (typeof _cfgPlan !== "undefined" && _cfgPlan && +_cfgPlan.litrosBatelada) || 1450;
+  brs.forEach(function(b){
+    var tq = tqs.find(function(t){ return _tqNorm(t.nome) === _tqNorm(b.tanque); }), bc = tq && tq.brassEmCurso;
+    var prev = bc && bc.bateladas ? Math.max(bc.bateladas, Math.round((parseFloat(String(b.volPrev||"").replace(",", "."))||0)/LbR) || bc.bateladas) : Math.max(1, Math.round((parseFloat(String(b.volPrev||"").replace(",", "."))||0)/LbR));
+    var lanc = bc ? bc.lancadas : 0;
+    total += prev; feito += b.resultado ? prev : Math.min(prev, lanc);
+    chips.push(chip("tanques", "⚗️ "+(b.estilo||"Brassagem")+(b.tanque ? " "+b.tanque : "")+" · "+(b.resultado ? "✅ concluída" : lanc+"/"+prev+" bateladas"), "#B45309"));
+  });
+  if (envs.length){ var ef = envs.filter(function(e){ return e.resultado; }).length; total += envs.length; feito += ef;
+    chips.push(chip("prog", "🍾 "+ef+"/"+envs.length+" envase"+(envs.length>1?"s":""), "#1D4ED8")); }
+  if (bars.length){ var bf = bars.filter(function(e){ return e.resultado; }).length; total += bars.length; feito += bf;
+    chips.push(chip("prog", "🛢 "+bf+"/"+bars.length+" barril", "#78350F")); }
+  var lHoje = limp.filter(function(t){ return t.status === "hoje" || t.status === "atrasada" || t.status === "feita"; });
+  if (lHoje.length){ var lf = lHoje.filter(function(t){ return t.status === "feita"; }).length, la = lHoje.filter(function(t){ return t.status === "atrasada"; }).length;
+    total += lHoje.length; feito += lf;
+    chips.push(chip("limpeza", "🧹 "+lf+"/"+lHoje.length+" limpezas"+(la ? " · "+la+" atrasada"+(la>1?"s":"") : ""), la ? "#B91C1C" : "#0F766E")); }
+  var al = 0;
+  tqs.forEach(function(t){
+    if (t.estagio === "livre") return;
+    if (_leituraAtrasada(t)) al++;
+    if (t.adicoes) t.adicoes.itens.forEach(function(x){ if (!x.usado) al++; });
+    if (t.estagio === "critico") al++;
+    if (t.loteAberto) al++;
+  });
+  if (pu && pu.cfg && pu.cfg.ativo && pu.temBrassagem && !pu.registro && pu.agora >= pu.cfg.hora) al++;
+  if (al) chips.push(chip("tanques", "⚠️ "+al+" alerta"+(al>1?"s":""), "#DC2626"));
+  var pct = total ? Math.round(feito/total*100) : 0;
+  var d = new Date(hoje+"T12:00:00");
+  box.innerHTML =
+    "<div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap'>"+
+      "<b style='color:#fff;font-family:\"Barlow Condensed\",sans-serif;letter-spacing:.04em;font-size:.95rem'>HOJE · "+DIAS_WA[d.getDay()].toUpperCase()+" "+_waDataCurta(hoje)+"</b>"+
+      (chips.length ? chips.join("") : "<span style='color:rgba(255,255,255,.75);font-size:.8rem'>Nada programado para hoje.</span>")+
+    "</div>"+
+    (total ? "<div style='display:flex;align-items:center;gap:8px;margin-top:6px'><div style='flex:1;max-width:340px;height:6px;background:rgba(255,255,255,.25);border-radius:4px;overflow:hidden'>"+
+      "<div style='height:100%;width:"+pct+"%;background:#FBBF24'></div></div><span style='color:#fff;font-size:.74rem'>"+feito+" de "+total+" etapas do dia · "+pct+"%</span></div>" : "");
+}
+document.addEventListener("click", function(ev){
+  var b = ev.target && ev.target.closest && ev.target.closest("[data-resumo-aba]"); if (!b) return;
+  var aba = document.querySelector(".abas button[data-aba='"+b.dataset.resumoAba+"']"); if (aba) aba.click();
+});
+setInterval(function(){ if (!document.hidden) carregarResumoDia().catch(function(){}); }, 60000);
+
 /* ── 1) Atualização ao vivo ── */
 var _revVista = 0, _revPendente = false;
 function _abaAtiva(){ var b = document.querySelector(".abas button.ativa"); return b ? b.dataset.aba : ""; }
@@ -16224,6 +16288,7 @@ async function _revChecar(){
     else feito = false;
   }catch(e){ feito = false; }
   if (feito && !p.proprio) toast("🔄 "+_revRotulo(p.k)+" atualizado por outra pessoa — tela recarregada.","ok");
+  carregarResumoDia().catch(function(){});
 }
 setInterval(_revChecar, 25000);
 document.addEventListener("visibilitychange", function(){ if (!document.hidden) setTimeout(_revChecar, 800); });

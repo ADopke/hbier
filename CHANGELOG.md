@@ -44,6 +44,16 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.6 — 02/12/2026
+
+- Cabeçalho: no lugar da semana/A–Z/"0 de 40 tarefas" (checklist antigo, sem uso),
+  o resumo de hoje — "⚗️ Munich Helles TQ01 · 3/6 bateladas", "🍾 1/2 envases",
+  "🛢 barril", "🧹 4/7 limpezas · 1 atrasada", "⚠️ 3 alertas" — com barra do
+  andamento do dia (etapas feitas / previstas). Tocar num item abre a aba certa.
+  Atualiza ao abrir o app, a cada minuto e quando alguém lança algo
+
+---
+
 ## 3.23.5 — 02/12/2026
 
 - Gráfico do card mais alto (100 px), com o valor do primeiro e do último ponto de cada linha (SG e temperatura)
