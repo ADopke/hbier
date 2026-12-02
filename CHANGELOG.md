@@ -44,6 +44,13 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.5 — 02/12/2026
+
+- Gráfico do card mais alto (100 px), com o valor do primeiro e do último ponto de cada linha (SG e temperatura)
+  e balão ao tocar num ponto (data/hora, SG, temperatura e álcool daquela leitura; no computador, ao passar o mouse)
+
+---
+
 ## 3.23.4 — 02/12/2026
 
 - Leituras no card: indicador "Álcool" (ABV atual pela OG e a última SG; "previsto X%" pela FG alvo, "final" quando a FG é atingida)
