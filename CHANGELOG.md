@@ -44,6 +44,23 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.3 — 02/12/2026
+
+**Leituras no card do tanque**
+
+- Três indicadores: SG atual + % de atenuação (pela OG do lote), temperatura
+  atual + tendência (°C/dia nas últimas 48 h) e há quantos dias a SG está estável
+  ("✅ FG atingida" quando chega na FG alvo da ficha)
+- Gráfico com escala fixa (SG 1.000–1.060, temp. -2 a 30 °C), dias no tanque
+  (d1, d3…), ponto em cada leitura, fundo amarelo na fermentação e azul na
+  maturação, faixa verde da temperatura ideal (lager 10–14, ale 18–24) e linha
+  tracejada da FG alvo
+- Alertas: SG parada ≥ 3 dias acima da FG alvo; temperatura fora da faixa na
+  fermentação; maturação acima de 4 °C sem descer
+- Tocar no bloco abre a ficha do lote direto na aba Gráficos
+
+---
+
 ## 3.23.2 — 02/12/2026
 
 - Inoculação de levedura: "Origem do fermento" (e a geração) obrigatória para

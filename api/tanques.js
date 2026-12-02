@@ -513,6 +513,7 @@ export default protegido(async function handler(req, res) {
           (f.maturLog || []).forEach((r) => { const v = Array.isArray(r) ? r : (r && r.vals) || []; if (v[0]) pts.push({ t: v[0], sg: null, temp: num(v[2]), f: "m" }); });
           return pts.filter((p) => p.sg != null || p.temp != null).sort((a, b) => String(a.t).localeCompare(String(b.t))).slice(-24);
         })(),
+        fgAlvo: (function () { if (!ref || !ref.lote || brassHoje) return ""; const f = fichasAtivas[ref.lote]; return (f && f.cabecalho && f.cabecalho.fg) || ""; })(),
         // Adições obrigatórias do lote (Clearmax Pro, Clearmax L, levedura) — lidas da Ficha de Produção
         adicoes: (function () {
           if (!ref || !ref.lote || brassHoje) return null;
