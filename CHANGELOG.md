@@ -44,6 +44,13 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.4 — 02/12/2026
+
+- Leituras no card: indicador "Álcool" (ABV atual pela OG e a última SG; "previsto X%" pela FG alvo, "final" quando a FG é atingida)
+  e a evolução do álcool ao longo das leituras ("d1 0,1% → d3 2,6% → d5 4,5%"). Indicadores em 2×2, sem cortar o texto
+
+---
+
 ## 3.23.3 — 02/12/2026
 
 **Leituras no card do tanque**
