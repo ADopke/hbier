@@ -1,17 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="96" fill="#025F1D"/>
-  <rect x="112" y="104" width="288" height="304" rx="20" fill="#FFFFFF"/>
-  <rect x="200" y="72" width="112" height="56" rx="16" fill="#C99700"/>
-  <g stroke="#025F1D" stroke-width="20" stroke-linecap="round" fill="none">
-    <path d="M156 200 l26 26 l50 -56"/>
-    <path d="M156 288 l26 26 l50 -56"/>
+  <clipPath id="c"><path d="M166 150 Q166 96 256 92 Q346 96 346 150 L346 330 L272 420 L240 420 L166 330 Z"/></clipPath>
+  <path d="M166 150 Q166 96 256 92 Q346 96 346 150 L346 330 L272 420 L240 420 L166 330 Z" fill="#FFFFFF"/>
+  <g clip-path="url(#c)">
+    <rect x="150" y="230" width="220" height="200" fill="#F2B632"/>
+    <rect x="150" y="222" width="220" height="14" fill="#FFF7DB"/>
   </g>
-  <g stroke="#C99700" stroke-width="20" stroke-linecap="round">
-    <path d="M156 366 h24"/>
+  <path d="M166 150 Q166 96 256 92 Q346 96 346 150 L346 330 L272 420 L240 420 L166 330 Z" fill="none" stroke="#C99700" stroke-width="14"/>
+  <g stroke="#C99700" stroke-width="16" stroke-linecap="round">
+    <line x1="186" y1="330" x2="170" y2="450"/>
+    <line x1="326" y1="330" x2="342" y2="450"/>
   </g>
-  <g fill="#025F1D">
-    <rect x="256" y="196" width="104" height="20" rx="10"/>
-    <rect x="256" y="284" width="104" height="20" rx="10"/>
-  </g>
-  <rect x="256" y="356" width="104" height="20" rx="10" fill="#C99700"/>
 </svg>

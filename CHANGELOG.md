@@ -44,6 +44,13 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.7 — 02/12/2026
+
+- Ícone novo do app (tanque cilindrocônico com cerveja, fundo verde): aparece na aba do navegador (favicon),
+  favoritos, app instalado no Windows/Android (PNG 192/512 + versão "maskable") e iPhone (apple-touch-icon)
+
+---
+
 ## 3.23.6 — 02/12/2026
 
 - Cabeçalho: no lugar da semana/A–Z/"0 de 40 tarefas" (checklist antigo, sem uso),
