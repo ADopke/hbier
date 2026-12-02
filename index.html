@@ -4084,7 +4084,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.23.1";
+var VERSAO = "3.23.2";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -14511,6 +14511,9 @@ function fp_confirmarAplic(tipo){
   var hora = ('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);
   var quem = (sessao && sessao.nome) ? sessao.nome : 'Operador';
 
+  // v3.23.2 — levedura: origem do fermento (e geração) obrigatória para confirmar
+  if (tipo === 'lev' && !fp_levOrigemOk(true)) return;
+
   // Volume obrigatório apenas para Clearmax Pro (dose depende do volume)
   if (tipo === 'clearmax') {
     var volEl = document.getElementById('fp-ferm-vol-total');
@@ -16672,6 +16675,37 @@ document.addEventListener("input", function(ev){
 });
 
 
+
+/* ── v3.23.2 — Origem do fermento obrigatória ── */
+function fp_levOrigemOk(avisar){
+  var sel = document.getElementById("fp-lev-origem"), g = document.getElementById("fp-lev-geracao");
+  if (!sel) return true;
+  var falta = !sel.value ? "Escolha a origem do fermento (🔁 direto do tanque, 🆕 novo, ♻️ coleta ou ✏️ manual)."
+            : !(g && /\d/.test(g.value || "")) ? "Informe a geração da levedura." : "";
+  fp_levOrigemMarcar(!!falta);
+  if (falta && avisar){
+    toast("🚫 "+falta+" Obrigatório para confirmar a inoculação.","erro");
+    try{ (sel.value ? g : sel).focus(); (sel.closest(".fp-field")||sel).scrollIntoView({behavior:"smooth", block:"center"}); }catch(e){}
+  }
+  return !falta;
+}
+function fp_levOrigemMarcar(falta){
+  var sel = document.getElementById("fp-lev-origem"); if (!sel) return;
+  sel.style.borderColor = falta ? "#DC2626" : ""; sel.style.background = falta ? "#FEF2F2" : "";
+  var lb = sel.closest(".fp-field") && sel.closest(".fp-field").querySelector("label");
+  if (lb && !lb.querySelector(".fp-obrig")) lb.insertAdjacentHTML("beforeend", " <span class='fp-obrig' style='color:#DC2626'>*</span>");
+  var conf = !!(document.getElementById("fp-confirm-lev") || {}).checked || !(document.getElementById("fp-desfazer-lev")||{hidden:true}).hidden;
+  var n = document.getElementById("fp-lev-origem-falta");
+  if (falta && conf){
+    if (!n){ n = document.createElement("div"); n.id = "fp-lev-origem-falta";
+      n.style.cssText = "margin-top:4px;font-size:.78rem;font-weight:800;color:#B91C1C";
+      (sel.closest(".fp-field")||sel.parentNode).appendChild(n); }
+    n.textContent = "⚠️ Inoculação confirmada sem origem do fermento — selecione e salve a ficha.";
+  } else if (n) n.remove();
+}
+document.addEventListener("change", function(ev){ if (ev.target && (ev.target.id === "fp-lev-origem" || ev.target.id === "fp-lev-geracao")) setTimeout(function(){ fp_levOrigemOk(false); }, 50); });
+document.addEventListener("input", function(ev){ if (ev.target && ev.target.id === "fp-lev-geracao") fp_levOrigemOk(false); });
+
 /* ── v3.23.1 — receita obrigatória antes da 1ª batelada ── */
 function fp_temReceita(){ return !!((document.getElementById("fp-receita-id-usado")||{}).value); }
 function fp_irParaReceita(){
@@ -16784,9 +16818,11 @@ async function fp_levPreencherOrigens(){
       var o = document.createElement("option"); o.value = v; o.textContent = salvo.origemLote+" — G"+(Number(salvo.geracao)-1)+" → G"+salvo.geracao; sel.appendChild(o);
     }
     sel.value = v; fp_levOrigemMudou(true);
+    setTimeout(function(){ fp_levOrigemOk(false); }, 100);
   } else {
     var g = (document.getElementById("fp-lev-geracao")||{}).value;
     if (g){ sel.value = "manual"; fp_levOrigemMudou(true); }
+    setTimeout(function(){ fp_levOrigemOk(false); }, 100);
   }
 }
 function fp_levOrigemMudou(restaurando){

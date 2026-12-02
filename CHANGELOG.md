@@ -44,6 +44,15 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.2 — 02/12/2026
+
+- Inoculação de levedura: "Origem do fermento" (e a geração) obrigatória para
+  confirmar — sem ela, "🚫 Escolha a origem do fermento… Obrigatório para confirmar
+  a inoculação" e o campo fica vermelho. Inoculação já confirmada sem origem mostra
+  "⚠️ Inoculação confirmada sem origem do fermento — selecione e salve a ficha"
+
+---
+
 ## 3.23.1 — 01/12/2026
 
 **📖 Receita obrigatória antes das bateladas**
