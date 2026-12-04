@@ -44,6 +44,9 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.10
+- Resumo do topo: mostra só brassagens e envases (sem limpezas e alertas); barra de etapas conta só esses itens.
+
 ## 3.23.9
 - Ficha: campos que vêm da receita (levedura, mostura, água, programação do sistema, IBU/EBC/eficiência, alvos) agora são gravados na ficha.
 - Fichas antigas com receita vinculada: ao abrir, os campos vazios são completados a partir da receita (sem sobrescrever o que já foi preenchido).

@@ -4089,7 +4089,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.23.9";
+var VERSAO = "3.23.10";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -16201,12 +16201,10 @@ async function carregarResumoDia(){
   var hoje = _hojeISO(), segISO = _waISO(segundaDe(new Date(hoje+"T12:00:00")));
   var rs = await Promise.all([
     api("/api/prog?semana="+segISO).catch(function(){ return {itens:[]}; }),
-    api("/api/tanques").catch(function(){ return {tanques:[]}; }),
-    api("/api/limpeza?hoje=1").catch(function(){ return {tarefas:[]}; }),
-    api("/api/avisos?purga=1").catch(function(){ return null; })
+    api("/api/tanques").catch(function(){ return {tanques:[]}; })
   ]);
   var itens = (rs[0].itens||[]).filter(function(it){ return _waDataItem(it, segISO) === hoje; });
-  var tqs = rs[1].tanques || [], limp = rs[2].tarefas || [], pu = rs[3];
+  var tqs = rs[1].tanques || [];
   var brs = itens.filter(function(i){ return i.tipo === "brassagem"; }), envs = itens.filter(function(i){ return i.tipo === "envase"; }), bars = itens.filter(function(i){ return i.tipo === "barril"; });
   var chips = [], feito = 0, total = 0;
   var chip = function(aba, txt, cor){ return "<button type='button' data-resumo-aba='"+aba+"' style='border:0;border-radius:20px;padding:4px 10px;font-size:.74rem;font-weight:800;cursor:pointer;background:"+cor+";color:#fff;white-space:nowrap'>"+txt+"</button>"; };
@@ -16222,20 +16220,7 @@ async function carregarResumoDia(){
     chips.push(chip("prog", "🍾 "+ef+"/"+envs.length+" envase"+(envs.length>1?"s":""), "#1D4ED8")); }
   if (bars.length){ var bf = bars.filter(function(e){ return e.resultado; }).length; total += bars.length; feito += bf;
     chips.push(chip("prog", "🛢 "+bf+"/"+bars.length+" barril", "#78350F")); }
-  var lHoje = limp.filter(function(t){ return t.status === "hoje" || t.status === "atrasada" || t.status === "feita"; });
-  if (lHoje.length){ var lf = lHoje.filter(function(t){ return t.status === "feita"; }).length, la = lHoje.filter(function(t){ return t.status === "atrasada"; }).length;
-    total += lHoje.length; feito += lf;
-    chips.push(chip("limpeza", "🧹 "+lf+"/"+lHoje.length+" limpezas"+(la ? " · "+la+" atrasada"+(la>1?"s":"") : ""), la ? "#B91C1C" : "#0F766E")); }
-  var al = 0;
-  tqs.forEach(function(t){
-    if (t.estagio === "livre") return;
-    if (_leituraAtrasada(t)) al++;
-    if (t.adicoes) t.adicoes.itens.forEach(function(x){ if (!x.usado) al++; });
-    if (t.estagio === "critico") al++;
-    if (t.loteAberto) al++;
-  });
-  if (pu && pu.cfg && pu.cfg.ativo && pu.temBrassagem && !pu.registro && pu.agora >= pu.cfg.hora) al++;
-  if (al) chips.push(chip("tanques", "⚠️ "+al+" alerta"+(al>1?"s":""), "#DC2626"));
+  // v3.23.10: topo mostra só brassagens e envases (limpeza e alertas ficam nas abas próprias)
   var pct = total ? Math.round(feito/total*100) : 0;
   var d = new Date(hoje+"T12:00:00");
   box.innerHTML =
