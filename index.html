@@ -3030,7 +3030,7 @@ table.fp-data td .fp-audit-badge{display:block;font-size:9px;margin:1px 0 0;padd
           <div class="sec-head" style="margin:16px 0 8px"><span class="sec-sub">🌿 Lúpulos</span></div>
           <div class="grade-wrap" style="margin-bottom:6px">
             <table class="fp-data" id="rec-tbl-lup" style="width:100%">
-              <thead><tr><th>Variedade</th><th>AA%</th><th>Adição</th><th>Tempo (min)</th><th>g/batelada</th><th></th></tr></thead>
+              <thead><tr><th>Variedade</th><th>AA%</th><th>Adição</th><th>Tempo (min)</th><th>kg/batelada</th><th></th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -4089,7 +4089,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.23.7";
+var VERSAO = "3.23.8";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -16492,7 +16492,7 @@ function _cronoEventos(card){
       if (!nome || isNaN(tempo)) return;
       if (uso && !/ferv|boil|amarg/.test(uso)) return;
       var t = fim - Math.min(dur, tempo)*60000;
-      ev.push({ t: t, txt: "🌿 "+nome+(g ? " "+g+" g" : "")+" ("+tempo+" min)", tipo: "lup" });
+      ev.push({ t: t, txt: "🌿 "+nome+(g ? " "+String(g).replace(".", ",")+" kg" : "")+" ("+tempo+" min)", tipo: "lup" });
     });
     ev.push({ t: fim, txt: "🔥 Fim da fervura ("+dur+" min)", tipo: "fim" });
     return { fase: "Fervura", ev: ev.sort(function(a,b){ return a.t - b.t; }) };
@@ -17425,7 +17425,7 @@ async function carregarInsumos(opts){
       var litros = b.vol || bats * Lb;
       b.bats = bats;
       (r.fermentaveis||[]).forEach(function(l){ soma(l[0], _insNum(l[5]) * bats, "kg", b.estilo); });
-      (r.lupulos||[]).forEach(function(l){ soma(l[0], _insNum(l[4]) * bats, "g", b.estilo); });
+      (r.lupulos||[]).forEach(function(l){ soma(l[0], _insNum(l[4]) * bats, "kg", b.estilo); });
       (r.enzimas||[]).forEach(function(l){ soma(l[0], _insNum(l[2]) * bats, "g", b.estilo); });
       (r.sais||[]).forEach(function(l){ soma(l[0], _insNum(l[1]) * litros / 100, "g", b.estilo); });
       (r.adjuntos||[]).forEach(function(l){ soma(l[0], _insNum(l[4]) * bats, "un", b.estilo); });
@@ -17457,7 +17457,7 @@ async function carregarInsumos(opts){
     box.innerHTML =
       "<div style='font-size:.78rem;color:var(--muted);margin-bottom:6px'>"+(brass.length ? brass.length+" brassagem(ns) programada(s) a partir de hoje, sem resultado lançado: "+
         brass.map(function(b){ return _dsData(b.data).slice(0,5)+" "+esc(b.estilo)+(b.bats?" ("+b.bats+" bat)":""); }).join(" · ") : "Nenhuma brassagem programada no período.")+
-        " · consumo pela receita (kg/batelada, g/batelada, sais em g/HL), "+fmtNum(Lb)+" L por batelada.</div>"+
+        " · consumo pela receita (malte e lúpulo em kg/batelada, enzimas em g/batelada, sais em g/HL), "+fmtNum(Lb)+" L por batelada.</div>"+
       (semRec.length ? "<div style='background:#FEF3C7;border:1px solid #F59E0B;border-radius:8px;padding:6px 10px;font-size:.8rem;margin-bottom:8px'>⚠ Sem receita cadastrada para: "+semRec.map(function(b){ return esc(b.estilo); }).filter(function(v,i,a){ return a.indexOf(v)===i; }).join(", ")+" — esses insumos não entram na conta.</div>" : "")+
       (alertas.length ? "<div style='background:#FEF2F2;border:1.5px solid #DC2626;border-radius:8px;padding:6px 10px;font-size:.82rem;font-weight:700;margin-bottom:8px'>🛒 "+alertas.length+" insumo(s) para comprar ou conferir: "+alertas.map(esc).join(", ")+"</div>" : "")+
       "<div style='overflow-x:auto'><table class='pg-tab' id='insTabela'><thead><tr><th>Insumo</th><th class='n'>Necessário</th><th class='n'>Em estoque</th><th>Unid.</th><th class='n'>Mínimo</th><th class='n'>Saldo depois</th><th>Situação</th></tr></thead><tbody>"+
@@ -18508,9 +18508,9 @@ function abrirFichaLote(tq){
     '<div class="fp-sec-body">'+
       '<div class="fp-tbl-wrap">'+
         '<table class="fp-data" id="fp-tbl-lup">'+
-          '<thead><tr><th>Variedade</th><th>Alpha (%)</th><th>Uso</th><th>Tempo (min)</th><th>Qtd/bat (g)</th><th></th></tr></thead>'+
+          '<thead><tr><th>Variedade</th><th>Alpha (%)</th><th>Uso</th><th>Tempo (min)</th><th>Qtd/bat (kg)</th><th></th></tr></thead>'+
           '<tbody>'+
-            '<tr><td><input placeholder="Cascade"></td><td><input value="6,0"></td><td><input value="Fervura"></td><td><input value="60"></td><td><input value="120"></td><td><button class="fp-del-btn" onclick="fp_delRow(this)">✕</button></td></tr>'+
+            '<tr><td><input placeholder="Cascade"></td><td><input value="6,0"></td><td><input value="Fervura"></td><td><input value="60"></td><td><input value="1"></td><td><button class="fp-del-btn" onclick="fp_delRow(this)">✕</button></td></tr>'+
           '</tbody>'+
         '</table>'+
       '</div>'+
@@ -19776,7 +19776,7 @@ async function rec_editarReceita(id){
           // Fermentável | Tipo | EBC | % | Extrato(%) | kg/batelada
           return [obj.nome||'',obj.tipo||'',String(obj.ebc||''),String(obj.porcentagem||''),String(obj.potencial||''),String(obj.quantidade||'')];
         if(tblId==='rec-tbl-lup')
-          // Variedade | AA% | Adição | Tempo(min) | g/batelada
+          // Variedade | AA% | Adição | Tempo(min) | kg/batelada
           return [obj.nome||'',String(obj.aa||''),obj.momento||obj.forma||'',String(obj.tempo||''),String(obj.quantidade||'')];
         if(tblId==='rec-tbl-mash')
           // Etapa | Temp alvo | Rampa alvo | Tempo alvo | Descrição

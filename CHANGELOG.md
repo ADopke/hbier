@@ -44,6 +44,13 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.8 — 04/12/2026
+
+- Lúpulos em kg/batelada (como o malte): cabeçalho da tabela na receita e na ficha, Insumos × estoque
+  (soma em kg) e aviso do cronômetro ("Amarillo 1 kg"). Os números já cadastrados estavam em kg — não mudam
+
+---
+
 ## 3.23.7 — 02/12/2026
 
 - Ícone novo do app (tanque cilindrocônico com cerveja, fundo verde): aparece na aba do navegador (favicon),
