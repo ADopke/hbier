@@ -44,6 +44,11 @@ var DATA_VERSAO = "22/07/2026";
 
 # Histórico
 
+## 3.23.9
+- Ficha: campos que vêm da receita (levedura, mostura, água, programação do sistema, IBU/EBC/eficiência, alvos) agora são gravados na ficha.
+- Fichas antigas com receita vinculada: ao abrir, os campos vazios são completados a partir da receita (sem sobrescrever o que já foi preenchido).
+- Levedura na ficha: "Qtd total (un)" → "Pitching (g/batelada)", igual à receita.
+
 ## 3.23.8 — 04/12/2026
 
 - Lúpulos em kg/batelada (como o malte): cabeçalho da tabela na receita e na ficha, Insumos × estoque

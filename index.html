@@ -4089,7 +4089,7 @@ window._sugerirLote = function _sugerirLote(){
    Ao publicar uma atualização, altere as duas linhas abaixo
    e registre a mudança no arquivo CHANGELOG.md.
    ================================================================== */
-var VERSAO = "3.23.8";
+var VERSAO = "3.23.9";
 // DATA_VERSAO: calculada automaticamente a partir da data do deploy.
 // O service worker guarda a data de instalação; se não tiver, usa hoje.
 var DATA_VERSAO = (function(){
@@ -18238,6 +18238,7 @@ function fp_simSave(btn, opts){
     perfMatur:   coletarTabela('fp-tbl-pmatur'),
     dryhop:      coletarTabela('fp-tbl-dryhop'),
     trub:        coletarTabela('fp-tbl-trub'),
+    camposReceita: fp_coletarCamposReceita(),
     fermLog:     coletarLogDivs('fp-ferm-log'),
     maturLog:    coletarLogDivs('fp-matur-log'),
     adicoesTanque: (function(){
@@ -18527,7 +18528,7 @@ function abrirFichaLote(tq){
       '<div class="fp-sec-body">'+
         '<div class="fp-fg-grid">'+
           '<div class="fp-field span2"><label>Cepa</label><input id="fpl-cepa" placeholder="US-05 Fermentis"></div>'+
-          '<div class="fp-field"><label>Qtd total (un)</label><input id="fpl-pitch" type="number" placeholder="12"></div>'+
+          '<div class="fp-field"><label>Pitching (g/batelada)</label><input id="fpl-pitch" type="number" step="any" placeholder="500"></div>'+
           '<div class="fp-field"><label>Temp pitching (°C)</label><input id="fpl-temp" type="number" placeholder="18"></div>'+
           '<div class="fp-field"><label>O₂ dissolvido (mg/L)</label><input id="fpl-o2" placeholder="7 – 9"></div>'+
         '</div>'+
@@ -19268,6 +19269,7 @@ function fp_preencherFicha(ficha){
       fp_atualizaRegistroColeta(ficha.coleta.realizadaEm, ficha.coleta.realizadaPor);
     }
   }
+  fp_restaurarCamposReceita(ficha.camposReceita);
   // restaura FG e ABV do cabeçalho (se salvos) e recalcula
   if(ficha.cabecalho){
     var fgEl  = document.getElementById('fp-fg-alvo');
@@ -19280,6 +19282,7 @@ function fp_preencherFicha(ficha){
       var hidRec = document.getElementById('fp-receita-id-usado');
       if(hidRec) hidRec.value = ficha.cabecalho.receitaId;
       // tenta selecionar no dropdown após cache carregar
+      setTimeout(function(){ fp_completarDaReceita(); }, 1200);
       setTimeout(function(){
         var sel = document.getElementById('fp-sel-receita');
         if(sel && ficha.cabecalho.receitaId) sel.value = ficha.cabecalho.receitaId;
@@ -19477,8 +19480,45 @@ async function fp_carregarReceitaSelecionada(){
 }
 
 /* preenche a ficha com dados de uma receita */
+/* v3.23.9: campos que vêm da receita (levedura, mostura, água, programação, alvos) passam a ser gravados na ficha */
+var _fpSoVazios = false;
+function fp_camposReceitaEls(){
+  var app = document.getElementById('fp-app'); if (!app) return [];
+  return Array.prototype.filter.call(app.querySelectorAll('input[id],select[id],textarea[id]'), function(el){
+    return /^(fpl-|fpm-|fpa-|fps-)/.test(el.id) || el.id === 'fp-abv-alvo';
+  });
+}
+function fp_coletarCamposReceita(){
+  var o = {};
+  fp_camposReceitaEls().forEach(function(el){ if (String(el.value).trim() !== '') o[el.id] = el.value; });
+  var tight = document.querySelector('#fp-panel-receita .fp-sec .fp-fg-grid.tight');
+  if (tight){ var inps = tight.querySelectorAll('input'); [3,4,5,6].forEach(function(i){ if (inps[i] && String(inps[i].value).trim() !== '') o['_dg'+i] = inps[i].value; }); }
+  return o;
+}
+function fp_restaurarCamposReceita(c){
+  if (!c) return;
+  var tight = document.querySelector('#fp-panel-receita .fp-sec .fp-fg-grid.tight');
+  var inps = tight ? tight.querySelectorAll('input') : [];
+  Object.keys(c).forEach(function(id){
+    var el = /^_dg\d$/.test(id) ? inps[+id.slice(3)] : document.getElementById(id);
+    if (el && c[id] !== '' && c[id] != null) el.value = c[id];
+  });
+}
+// fichas antigas (ou salvas antes da v3.23.9): busca a receita vinculada e preenche só o que está vazio
+async function fp_completarDaReceita(){
+  var id = (document.getElementById('fp-receita-id-usado')||{}).value; if (!id) return;
+  try{
+    var r = await api('/api/receita?id='+encodeURIComponent(id));
+    var rec = (r && (r.receita || r)) || null; if (!rec || typeof rec !== 'object') return;
+    var antes = JSON.stringify(fp_coletarCamposReceita());
+    _fpSoVazios = true;
+    try{ fp_aplicarReceita(rec); } finally { _fpSoVazios = false; }
+    try{ fp_calcAbv(); }catch(e){}
+    if (JSON.stringify(fp_coletarCamposReceita()) !== antes) fp_markDirty();
+  }catch(e){}
+}
 function fp_aplicarReceita(rec){
-  var fv = function(id, val){ var el=document.getElementById(id); if(el&&val!=null&&val!=='') el.value=val; };
+  var fv = function(id, val){ var el=document.getElementById(id); if(el&&val!=null&&val!==''&&!(_fpSoVazios&&String(el.value).trim()!=='')) el.value=val; };
 
   // --- OG/FG/ABV alvo ---
   fv('fp-og-alvo', rec.og);
@@ -19494,7 +19534,7 @@ function fp_aplicarReceita(rec){
     if(!tight) return;
     var inps = tight.querySelectorAll('input');
     var map = [[3,rec.ibu],[4,rec.ebc],[5,rec.efic],[6,rec.evap]];
-    map.forEach(function(m){ if(inps[m[0]]&&m[1]!=null&&m[1]!=='') inps[m[0]].value=m[1]; });
+    map.forEach(function(m){ if(inps[m[0]]&&m[1]!=null&&m[1]!==''&&!(_fpSoVazios&&String(inps[m[0]].value).trim()!=='')) inps[m[0]].value=m[1]; });
   })();
 
   // helper robusto: limpa tbody, adiciona uma linha por array, preenche inputs
@@ -19502,6 +19542,7 @@ function fp_aplicarReceita(rec){
     if(!linhas||!linhas.length) return;
     var tbl=document.getElementById(tblId); if(!tbl) return;
     var tbody=tbl.querySelector('tbody'); if(!tbody) return;
+    if(_fpSoVazios && Array.prototype.some.call(tbody.querySelectorAll('input,select,textarea'), function(x){ return String(x.value).trim()!==''; })) return;
     tbody.innerHTML='';
     linhas.forEach(function(cols){
       fp_addRow(tblId);
@@ -19537,7 +19578,7 @@ function fp_aplicarReceita(rec){
   if(rec.pmatur && rec.pmatur.length){ preencherTblFicha('fp-tbl-pmatur', rec.pmatur); }
 
   // --- Enzimas: popula fp-enz-extra (seção própria) E fp-tbl-adj-enz (ao lado da levedura) ---
-  if(rec.enzimas && rec.enzimas.length){
+  if(rec.enzimas && rec.enzimas.length && !(_fpSoVazios && document.querySelector('#fp-enz-extra .fp-enz-row'))){
     ['fp-enz-extra','fp-tbl-adj-enz'].forEach(function(gridId){
       var grid = document.getElementById(gridId);
       if(!grid) return;
@@ -19560,7 +19601,7 @@ function fp_aplicarReceita(rec){
   // --- Levedura: campos por ID ---
   (function(){
     var lev=rec.levedura||{};
-    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!=='')el.value=v;};
+    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!==''&&!(_fpSoVazios&&String(el.value).trim()!==''))el.value=v;};
     var cepa=(lev.linhagem||'')+(lev.fabricante?' ('+lev.fabricante+')':'');
     fv('fpl-cepa',  cepa);
     fv('fpl-pitch', lev.pitch);
@@ -19570,7 +19611,7 @@ function fp_aplicarReceita(rec){
 
   // --- Mostura: campos por ID ---
   (function(){
-    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!=='')el.value=v;};
+    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!==''&&!(_fpSoVazios&&String(el.value).trim()!==''))el.value=v;};
     fv('fpm-strike', rec.mosStrike);
     var s1=rec.mosSparge1||(rec.mosSparge&&!rec.mosSparge1?rec.mosSparge:'')||'';
     var s2=rec.mosSparge2||'';
@@ -19584,7 +19625,7 @@ function fp_aplicarReceita(rec){
   // --- Tratamento de Água: campos por ID ---
   (function(){
     var agua=rec.agua||{};
-    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!=='')el.value=v;};
+    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!==''&&!(_fpSoVazios&&String(el.value).trim()!==''))el.value=v;};
     fv('fpa-ph-bruta', agua.phBruta);
     fv('fpa-ph-cerv',  agua.ph);
     fv('fpa-lactico',  agua.lactico);
@@ -19594,7 +19635,7 @@ function fp_aplicarReceita(rec){
   (function(){
     var sis=rec.sistema||{};
     var mos=sis.mostura||{}, lau=sis.lauter||{}, ferv=sis.fervura||{}, wh=sis.whirlpool||{}, moa=sis.moagem||{};
-    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!=='')el.value=v;};
+    var fv=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!==''&&!(_fpSoVazios&&String(el.value).trim()!==''))el.value=v;};
     fv('fps-moa-reg',       moa.regulagem);
     fv('fps-mos-arriada',   mos.arriada);
     fv('fps-mos-lavtina',   mos.lavTina);
@@ -19620,6 +19661,7 @@ function fp_aplicarReceita(rec){
     fv('fps-wh-tdesc',      wh.tDesc);
   })();
 
+  if(_fpSoVazios) return;
   // grava qual receita foi usada
   var selRec = document.getElementById('fp-sel-receita');
   var hidRec = document.getElementById('fp-receita-id-usado');
